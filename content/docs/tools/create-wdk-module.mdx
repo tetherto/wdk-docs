@@ -76,7 +76,7 @@ Type checking passes without any of these, so test them yourself.
 
 - **Run on Bare.** WDK applications can run wallet operations in a Bare thread, so your Bare entry must work there, dependencies included. The CLI generates the entry, and [`wdk-wallet-btc`](https://github.com/tetherto/wdk-wallet-btc/blob/main/bare.js) shows a released one. If you are blocked, send us the failing dependency, a reproducer, and the affected operations. Only an approved waiver lifts this rule, and it goes in your README.
 - **Resolve one copy of `@tetherto/wdk-wallet`.** Core recognizes protocols with `instanceof`. With a second copy, `registerProtocol()` ignores your module without an error, and `getSwapProtocol()` throws later. Keep the version range the CLI generates.
-- **Keep failures distinct.** Invalid input, unsupported operations, missing configuration, and provider failures are never an empty or successful result. Reuse [WDK errors](https://github.com/tetherto/wdk-wallet/blob/main/src/errors.js) and [protocol errors](https://github.com/tetherto/wdk-wallet/blob/main/src/protocols/errors.js) first. Your own errors must extend an error the method declares, so a method that declares `SwidgeError` can throw a subclass of `SwidgeError`. Mark each one with `@throws`.
+- **Keep failures distinct.** Invalid input, unsupported operations, missing configuration, and provider failures are never an empty or successful result. Throw `UnsupportedOperationError` only from a method that declares it; otherwise, implement the operation. Reuse [WDK errors](https://github.com/tetherto/wdk-wallet/blob/main/src/errors.js) and [protocol errors](https://github.com/tetherto/wdk-wallet/blob/main/src/protocols/errors.js) first. Your own errors must extend an error the method declares, so a method that declares `SwidgeError` can throw a subclass of `SwidgeError`. Mark each one with `@throws`.
 - **Never lose a transaction.** Return transaction identifiers and partial-execution details in results or errors so callers can recover. Keep a failed submission distinct from an unknown broadcast outcome.
 - **Add, don't redefine.** Never change the meaning or return shape of an inherited method.
 - **Export what callers need.** Re-export public types and parent module types from `index.js`, with declarations in `types/`. Do the same for every error your public API can throw, including the `@tetherto/wdk-wallet` errors, so callers can import everything from your package.
@@ -99,12 +99,13 @@ Type checking passes without any of these, so test them yourself.
 
 Copy this list into your review request and tick only what you actually ran. Explain any box you leave empty.
 
-Three review skills check your JSDoc, declarations, and tests from your coding agent. Install them once, outside your repository. This needs Node.js 22.20 or later:
+Four review skills check your JSDoc, declarations, errors, and tests from your coding agent. Install them once, outside your repository. This needs Node.js 22.20 or later:
 
 ```bash title="Install the review skills"
 npx skills add tetherto/wdk-agent-skills -g \
   --skill wdk-review-jsdocs \
   --skill wdk-review-dts \
+  --skill wdk-review-errors \
   --skill wdk-review-tests
 ```
 
@@ -113,6 +114,7 @@ Then run each one from your module's root. If your agent has no slash commands, 
 ```text title="Run the reviews"
 /wdk-review-jsdocs src/
 /wdk-review-dts types/
+/wdk-review-errors src/
 /wdk-review-tests tests/
 ```
 
@@ -130,7 +132,7 @@ Then run each one from your module's root. If your agent has no slash commands, 
 - [ ] Live tests include at least one read or quote per supported network and one complete write per flow kind on at least one network. Any unavailable live coverage is listed as a known gap in the README, with the reason.
 - [ ] The same flow runs from the packed Bare entry ([how to run a test under Bare](https://github.com/tetherto/wdk-p2p-address-book/blob/main/tests/bare-runtime.test.mjs)), or an approved waiver is in the README.
 - [ ] If you hold extra state, disposal is tested through both the account and the manager.
-- [ ] `wdk-review-jsdocs`, `wdk-review-dts`, and `wdk-review-tests` have run, with findings fixed or listed.
+- [ ] `wdk-review-jsdocs`, `wdk-review-dts`, `wdk-review-errors`, and `wdk-review-tests` have run, with findings fixed or listed.
 
 **Documentation**
 
