@@ -76,17 +76,17 @@ Type checking passes without any of these, so test them yourself.
 
 - **Run on Bare.** WDK applications can run wallet operations in a Bare thread, so your Bare entry must work there, dependencies included. The CLI generates the entry, and [`wdk-wallet-btc`](https://github.com/tetherto/wdk-wallet-btc/blob/main/bare.js) shows a released one. If you are blocked, send us the failing dependency, a reproducer, and the affected operations. Only an approved waiver lifts this rule, and it goes in your README.
 - **Resolve one copy of `@tetherto/wdk-wallet`.** Core recognizes protocols with `instanceof`. With a second copy, `registerProtocol()` ignores your module without an error, and `getSwapProtocol()` throws later. Keep the version range the CLI generates.
-- **Keep failures distinct.** Invalid input, unsupported operations, missing configuration, and provider failures are never an empty or successful result. Reuse [WDK errors](https://github.com/tetherto/wdk-wallet/blob/main/src/errors.js) and [protocol errors](https://github.com/tetherto/wdk-wallet/blob/main/src/protocols/errors.js) first, extend `WdkError` for your own, and mark each one with `@throws`.
+- **Keep failures distinct.** Invalid input, unsupported operations, missing configuration, and provider failures are never an empty or successful result. Reuse [WDK errors](https://github.com/tetherto/wdk-wallet/blob/main/src/errors.js) and [protocol errors](https://github.com/tetherto/wdk-wallet/blob/main/src/protocols/errors.js) first. Your own errors must extend an error the method declares, so a method that declares `SwidgeError` can throw a subclass of `SwidgeError`. Mark each one with `@throws`.
 - **Never lose a transaction.** Return transaction identifiers and partial-execution details in results or errors so callers can recover. Keep a failed submission distinct from an unknown broadcast outcome.
 - **Add, don't redefine.** Never change the meaning or return shape of an inherited method.
-- **Export what callers need.** Re-export public types and parent module types from `index.js`, with declarations in `types/`. Do the same for the errors you throw, or document their import path.
+- **Export what callers need.** Re-export public types and parent module types from `index.js`, with declarations in `types/`. Do the same for every error your public API can throw, including the `@tetherto/wdk-wallet` errors, so callers can import everything from your package.
 - **Leave secrets and logs to the host.** No real keys or credentials in source, fixtures, logs, or examples. No `console` output, because hosts log through [Core middleware](/sdk/core-module/guides/middleware/#logging). Disclose provider requests and telemetry.
 
 ### Protocol modules
 
 - **Sign with the host's account.** Never ask for a seed phrase or create a second signer. Use chain module types where they specialize the base ones: EVM calldata goes through [`EvmTransaction`](https://github.com/tetherto/wdk-wallet-evm/blob/main/src/wallet-account-read-only-evm.js).
 - **Report status honestly.** An unrecognized status in a valid response maps to `pending` for swidge and SDA, or `in_progress` for fiat. Invalid identifiers, missing records, and failed requests are errors.
-- **Be clear about fee caps.** If you support a fee cap the interface defines, such as `swapMaxFee` or `bridgeMaxFee`, throw `MaximumFeeExceededError` when it's exceeded. If you don't, say so in your README, so callers who pass a cap don't assume it protects them.
+- **Honor fee caps.** Fee caps the interface defines, such as `swapMaxFee` or `bridgeMaxFee`, are optional for callers but not for modules. When a caller sets one and the costs exceed it, throw `MaximumFeeExceededError`. Document that the error is thrown only when a cap is set.
 
 ### Wallet modules
 
