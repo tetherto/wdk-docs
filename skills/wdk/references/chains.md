@@ -36,6 +36,7 @@
 | **MegaETH** | 4326 | ETH | wei | 18 | 10^18 wei |
 | **Monad** | 143 | MON | wei | 18 | 10^18 wei |
 | **Stable** | 988 | USD₮0 | wei | 18 | 10^18 wei |
+| **Zero (Interop Zone)** | 33002 | ZRO | wei | 18 | 10^18 wei |
 | **Conflux eSpace** | 1030 | CFX | wei | 18 | 10^18 wei |
 | **Solana** | — | SOL | lamport | 9 | 1,000,000,000 lamports |
 | **Spark** | — | BTC | satoshi | 8 | 100,000,000 sats |
@@ -72,6 +73,7 @@ Default public RPCs for chains listed above. All are rate-limited — use a prov
 | **MegaETH** | 4326 | `https://mainnet.megaeth.com/rpc` | Official MegaETH |
 | **Monad** | 143 | `https://rpc.monad.xyz` | Also: `https://monad-mainnet.drpc.org` |
 | **Stable** | 988 | `https://rpc.stable.xyz` | Gas paid in USD₮0 |
+| **Zero (Interop Zone)** | 33002 | `https://rpc.evm.zero.layerzero.network` | Official LayerZero; also on Alchemy |
 | **Conflux eSpace** | 1030 | `https://evm.confluxrpc.com` | Official Confura; free tier rate-limited |
 
 ### Non-EVM Chains
