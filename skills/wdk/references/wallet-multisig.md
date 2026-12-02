@@ -1,6 +1,6 @@
 # Multisig Wallet Modules
 
-These notes cover Safe `1.0.0-beta.4` and Squads `1.0.0-beta.2`. Verify the installed version and read its concrete module documentation before constructing transactions.
+These notes cover Safe `1.0.0-beta.4` and Squads `1.0.0-beta.5`. Verify the installed version and read its concrete module documentation before constructing transactions.
 
 | Module | Chain | Documentation |
 | --- | --- | --- |
@@ -23,8 +23,9 @@ These notes cover Safe `1.0.0-beta.4` and Squads `1.0.0-beta.2`. Verify the inst
 - Distinguish the member signer, multisig account, and vault address. The member needs SOL for transaction fees and account rent; vault balances do not pay those costs automatically.
 - Check member permission masks, threshold, proposal state, and any timelock before approving or executing.
 - Review proposals again after owner or configuration changes. Reconcile partial coordinator operations before retrying.
-- Standard SPL token transfers are supported; do not assume Token-2022 support. The beta.2 quote helpers still estimate against vault index zero.
-- In beta.2, a coordinator approval whose transaction bundle is not yet fully signed returns `transaction: undefined`. Pending coordinator confirmations are held off-chain, and on-chain confirmations do not increase until a transaction is submitted. A fully signed approval-only bundle can broadcast before the proposal threshold is reached; check for an actual transaction and inspect proposal state before reporting a broadcast or execution.
+- Standard SPL token transfers are supported; do not assume Token-2022 support. The quote helpers estimate against vault index zero.
+- A coordinator approval whose transaction bundle is not yet fully signed returns `transaction: undefined`. Pending coordinator confirmations are held off-chain, and on-chain confirmations do not increase until a transaction is submitted. A fully signed approval-only bundle can broadcast before the proposal threshold is reached; check for an actual transaction and inspect proposal state before reporting a broadcast or execution.
+- Coordinator bundles must keep instruction programs, the multisig, the proposal, and each approving member in the static message accounts. Other accounts can use address lookup tables.
 - A custom backend must verify each base58 signature against the supplied `signerAddress` and the exact held `messageBytes` before merging approvals. Reject invalid signatures without changing the held proposal. The SDK interface does not implement this backend validation automatically.
 
 Both modules have chain-specific deployment and recovery prerequisites. Follow their get-started, proposal, owner-management, and error-handling guides rather than assuming the standard wallet transaction flow applies unchanged.

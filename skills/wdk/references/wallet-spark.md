@@ -56,10 +56,10 @@ const wallet = new WalletManagerSpark(seedPhrase, {
 
 ### Deposits (L1 → Spark)
 - `getSingleUseDepositAddress()` — Generate a Bitcoin L1 address for depositing into Spark
-- `claimDeposit(txId)` — Claim a deposit after it confirms on L1
+- `claimDeposit(txId)` — Claim a single-use deposit after at least three Bitcoin confirmations
 - `getStaticDepositAddress()` — Reusable deposit address
 - `getClaimStaticDepositQuote({txId, outputIndex, depositAmountSats})` quotes credit and subtracts it from the Bitcoin output value you supply. Verify the exact output and amount.
-- `claimStaticDeposit(txId, {maxFeeSats})` fetches a fresh quote and enforces the approved per-claim fee ceiling. It returns `{transferId}`. The claim is irreversible and selects the first matching output. Use a transaction with one output paying the account’s static addresses.
+- `claimStaticDeposit(txId, {maxFeeSats})` fetches a fresh quote and enforces the approved per-claim fee ceiling. Wait for at least three Bitcoin confirmations before claiming. It returns `{transferId}`. The claim is irreversible and selects the first matching output. Use a transaction with one output paying the account’s static addresses.
 - `refundStaticDeposit(options)` returns the signed Bitcoin transaction hex. Review the destination and fee before broadcasting.
 
 ### Withdrawals (Spark → L1)
