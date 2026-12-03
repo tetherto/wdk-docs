@@ -73,7 +73,7 @@ Default public RPCs for chains listed above. All are rate-limited — use a prov
 | **MegaETH** | 4326 | `https://mainnet.megaeth.com/rpc` | Official MegaETH |
 | **Monad** | 143 | `https://rpc.monad.xyz` | Also: `https://monad-mainnet.drpc.org` |
 | **Stable** | 988 | `https://rpc.stable.xyz` | Gas paid in USD₮0 |
-| **Zero (Interop Zone)** | 33002 | `https://rpc.evm.zero.layerzero.network` | Official LayerZero |
+| **Zero (Interop Zone)** | 33002 | `https://public.evm.zero.layerzero.network` | Official LayerZero |
 | **Conflux eSpace** | 1030 | `https://evm.confluxrpc.com` | Official Confura; free tier rate-limited |
 
 ### Non-EVM Chains
