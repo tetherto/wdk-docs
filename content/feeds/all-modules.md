@@ -11,6 +11,7 @@ The orchestrator that manages all WDK modules.
 | Module | Description | Documentation |
 |--------|-------------|---------------|
 | [`@tetherto/wdk`](https://github.com/tetherto/wdk) | Central orchestrator for all WDK modules | [Docs](/sdk/core-module/) |
+| [`@tetherto/wdk-policies`](https://github.com/tetherto/wdk-policies) | Opt-in, in-process transaction rules for accounts obtained through Core | [Docs](/sdk/core-module/guides/transaction-policies/) |
 
 ## Backup and Recovery Tools
 
@@ -85,10 +86,11 @@ Tether and the WDK Team do not endorse or assume responsibility for their code, 
 
 ## Pricing Modules
 
-Pricing modules provide `PricingClient` implementations for market data sources.
+Pricing modules provide a shared provider wrapper and `PricingClient` implementations for market data sources.
 
 | Module | Provider | Description | Documentation |
 |--------|----------|-------------|---------------|
+| [`@tetherto/wdk-pricing-provider`](https://github.com/tetherto/wdk-pricing-provider) | Caller-selected clients | Shared market-data interface with caching, batching, and optional failover | [Docs](/tools/price-rates/api-reference#class-pricingprovider) |
 | [`@tetherto/wdk-pricing-coingecko-http`](https://github.com/tetherto/wdk-pricing-coingecko-http) | CoinGecko | CoinGecko HTTP pricing client for current prices, price data, and historical series | [Docs](/sdk/pricing-modules/pricing-coingecko-http/) |
 | [`@tetherto/wdk-pricing-bitfinex-http`](https://github.com/tetherto/wdk-pricing-bitfinex-http) | Bitfinex | Bitfinex HTTP pricing client for current prices, batched price data, and historical series | [Docs](/tools/price-rates/) |
 
@@ -132,6 +134,7 @@ On-ramp and off-ramp functionality for fiat currency integration.
 |--------|----------|-------------|---------------|
 | [`@tetherto/wdk-protocol-fiat-moonpay`](https://github.com/tetherto/wdk-protocol-fiat-moonpay) | MoonPay | MoonPay integration for fiat on-ramp | [Docs](/sdk/fiat-modules/fiat-moonpay/) |
 | [`@transak/wdk-protocol-fiat-transak`](https://github.com/Transak/wdk-protocol-fiat-transak) | Transak | Transak integration for fiat on-ramp and off-ramp | [Docs](/sdk/fiat-modules/fiat-transak/) |
+| [`@onramper/wdk-protocol-fiat-onramper`](https://www.npmjs.com/package/@onramper/wdk-protocol-fiat-onramper) | Onramper | Quotes, hosted on-ramp and off-ramp widgets, and transaction-status lookup | [Docs](/sdk/fiat-modules/fiat-onramper/) |
 
 ## Community Modules
 
@@ -167,3 +170,4 @@ Tether and the WDK Team do not endorse or assume responsibility for their code, 
 | [`@layerswap/wdk-protocol-swidge-layerswap-bitcoin`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-bitcoin) | Swidge | Bitcoin source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-ton`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-ton) | Swidge | TON source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@transak/wdk-protocol-fiat-transak`](https://github.com/Transak/wdk-protocol-fiat-transak) | Fiat | Transak integration for fiat on-ramp and off-ramp | [Docs](/sdk/fiat-modules/fiat-transak/) |
+| [`@onramper/wdk-protocol-fiat-onramper`](https://www.npmjs.com/package/@onramper/wdk-protocol-fiat-onramper) | Fiat | Quotes, hosted on-ramp and off-ramp widgets, and transaction-status lookup | [Docs](/sdk/fiat-modules/fiat-onramper/) |
