@@ -29,16 +29,16 @@ const coordinator = new SafeTxServiceCoordinator({
 
 In JavaScript, pass this instance in account configuration as `coordinator`. The published TypeScript declarations make `SafeTxServiceCoordinator` incompatible with the default `IMultisigCoordinator` type: its service response allows missing confirmations, while the interface requires them. In TypeScript, use `txServiceUrl` or `safeApiKey` on account config to select the default coordinator without assigning an instance. Constructing the service coordinator does not make a service request. Use a backend proxy when credentials must remain private.
 
-With this default coordinator, hosted lookups for unknown proposal or message identifiers reject with the service's error instead of returning null. A bulk lookup containing an unknown identifier rejects the whole call. See [error handling](/sdk/wallet-modules/wallet-multisig-safe/guides/handle-errors#handle-failures) before relying on nullable results.
+With the default coordinator, a missing proposal or message returns `null`. A bulk lookup preserves the missing ID with a null value. A service failure such as an authorization error still rejects the lookup. See [error handling](/sdk/wallet-modules/wallet-multisig-safe/guides/handle-errors#handle-failures).
 
 ## Implement a Coordinator
 
 A custom [`IMultisigCoordinator`](/sdk/wallet-modules/wallet-multisig-safe/api-reference#imultisigcoordinator) must implement six operations in the [API contract](/sdk/wallet-modules/wallet-multisig-safe/api-reference#imultisigcoordinator). It must retain the exact operation payload, confirmations and message data expected by the Safe adapter; the generic TypeScript response types are not a complete wire schema.
 
-1. Persist submitted proposal/message payloads without changing signed fields.
-2. Return `null` for missing identifiers; preserve genuine backend failures as failures.
-3. Attach owner confirmations and return Safe-service-compatible operation/message responses, including `preparedSignature` for combined messages.
-4. Authenticate owners and let each signer independently review the operation before signing.
+1. Store each proposal under its ID with the original EntryPoint v0.6 UserOperation. Store `userOperation.signature` with the proposing owner as the first confirmation.
+2. Return the operation and its `{ owner, signature }` confirmations in the [proposal response format](/sdk/wallet-modules/wallet-multisig-safe/api-reference#getproposal-2). For messages, return the original message and its confirmations. Supply `preparedSignature` when you have assembled the signature.
+3. Return `null` for a missing item. Propagate backend failures so owners can distinguish them from an absent proposal.
+4. Authenticate owners, verify their confirmations against the stored proposal or message, and let each owner review the full payload before signing.
 
 Use [`toJsonSafe()`](/sdk/wallet-modules/wallet-multisig-safe/api-reference#tojsonsafe) before JSON serialization of payloads containing bigints or byte arrays:
 

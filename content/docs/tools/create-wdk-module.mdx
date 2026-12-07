@@ -16,15 +16,19 @@ Read this page before you write code. It covers the CLI, the contract, what we c
 
 ## Start With the CLI
 
-Every module starts from [`create-wdk-module`](https://github.com/tetherto/create-wdk-module). It generates the package name, initial version, types, Bare entry, and CI workflows.
+Every module starts from [`create-wdk-module`](https://github.com/tetherto/create-wdk-module). It generates the package name, initial version, types, Bare entry, CI workflows, `CHANGELOG.md`, and `SECURITY.md`. Starting with beta.7, the generated Bare entry uses `bare-wdk-runtime`.
 
-If you are building a wallet, check the [existing wallet modules](/sdk/wallet-modules/) first. `wdk-wallet-evm` already covers Ethereum-compatible chains, for example. To build a variant, enter the chain and variant separately. In beta.5, `wallet evm example` generates `wdk-wallet-evm-example`.
+Follow the [Bare prerequisites](/start-building/nodejs-bare-quickstart#prerequisites) when testing a generated module on Bare.
+
+If you are building a wallet, check the [existing wallet modules](/sdk/wallet-modules/) first. `wdk-wallet-evm` already covers Ethereum-compatible chains, for example. To build a variant, enter the chain and variant separately. For example, `wallet evm example` generates `wdk-wallet-evm-example`.
 
 ```bash title="Scaffold a module"
 npx @tetherto/create-wdk-module@latest
 ```
 
 Enter your module type, name, and npm scope, then keep what it generates. The generated tests are `test.todo` placeholders, so a passing `npm test` means nothing until you replace them.
+
+Before requesting review, add your release and migration notes to `CHANGELOG.md` and replace the reporting placeholder in `SECURITY.md` with your private vulnerability-reporting channel.
 
 <Callout type="warn">
 **Settle the name before you publish.** The CLI rejects names already registered under `@tetherto` even when you use your own npm scope. If the registry check fails, the CLI warns and continues. Check availability under your chosen scope before publishing.
@@ -158,6 +162,17 @@ We don't test every network, asset, or edge case. Approval applies to one commit
 
 After approval, prepare a docs PR on [`wdk-docs`](https://github.com/tetherto/wdk-docs) and keep it in draft. Publish to npm under your scope, confirm the version matches the approved commit, then mark the PR ready for review.
 
+### Publish from GitHub Actions
+
+The generated `.github/workflows/publish.yml` tests your module and publishes to npm with OpenID Connect (OIDC) when you publish a GitHub release. Set up the package before triggering the workflow:
+
+1. Set `repository.url` in `package.json` to match your GitHub repository. Run `npm install` and commit the generated `package-lock.json`.
+2. Publish the first approved version manually with `npm publish --access public --tag latest`.
+3. In the package's npm settings, add a GitHub Actions trusted publisher for your repository. Enter `publish.yml` as the workflow filename, `npm-publish` as the environment, and allow `npm publish`.
+4. Bump the package version and commit the updated `package.json` and `package-lock.json` before publishing the next GitHub release. The first trusted publish must succeed within two days of creating the configuration.
+
+The generated workflow uses the `latest` dist-tag and uses short-lived OIDC credentials for publishing. See [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for setup and troubleshooting.
+
 ---
 
 ## CLI Reference
@@ -180,7 +195,7 @@ After approval, prepare a docs PR on [`wdk-docs`](https://github.com/tetherto/wd
 For `fiat`, `swidge`, and `sda`, omit `[blockchain]`. A supplied value is validated but does not affect the generated module.
 
 <Callout type="warn">
-Through `1.0.0-beta.5`, `--version` still prints the hard-coded beta.1 value. Use npm or the installed package metadata when you need the actual installed version.
+In `1.0.0-beta.7`, `--version` prints the hard-coded beta.1 value. Use npm or the installed package metadata when you need the actual installed version.
 </Callout>
 
 </Accordion>
@@ -233,10 +248,12 @@ wdk-wallet-stellar/
 ├── .gitignore
 ├── .npmignore
 ├── bare.js
+├── CHANGELOG.md
 ├── index.js
 ├── LICENSE
 ├── package.json
 ├── README.md
+├── SECURITY.md
 └── tsconfig.json
 ```
 
@@ -272,10 +289,12 @@ wdk-protocol-swap-jupiter-solana/
 ├── .gitignore
 ├── .npmignore
 ├── bare.js
+├── CHANGELOG.md
 ├── index.js
 ├── LICENSE
 ├── package.json
 ├── README.md
+├── SECURITY.md
 └── tsconfig.json
 ```
 

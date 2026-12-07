@@ -135,6 +135,8 @@ Represents an individual Spark wallet account. Implements `IWalletAccount` from 
 | `transfer(options)` | Transfers tokens to another address | `Promise<{hash: string, fee: bigint}>` |
 | `quoteTransfer(options)` | Quotes the costs of a transfer operation | `Promise<{fee: bigint}>` |
 | `getBalance()` | Returns the native token balance in satoshis | `Promise<bigint>` |
+| `getBalanceDetails()` | Refreshes the Spark SDK balance breakdown | `Promise<SparkBalanceDetails>` |
+| `isOptimizationInProgress()` | Reads the Spark SDK’s leaf optimization state | `Promise<boolean>` |
 | `getTokenBalance(tokenAddress)` | Returns the balance for a specific token | `Promise<bigint>` |
 | `getTransaction(hash)` | Returns a normalized receipt for a Spark transfer ID | `Promise<TransactionReceipt & SparkTransactionDetails>` |
 | `waitForTransaction(hash, options?)` | Waits for a Spark transfer to reach the requested finality | `Promise<TransactionReceipt & SparkTransactionDetails>` |
@@ -146,6 +148,8 @@ Represents an individual Spark wallet account. Implements `IWalletAccount` from 
 | `getStaticDepositAddresses()` | Returns all existing static deposit addresses | `Promise<DepositAddressQueryResult[]>` |
 | `getUtxosForDepositAddress(options)` | Returns confirmed UTXOs for a deposit address | `Promise<{utxos: {txid: string, vout: number}[], offset: number}>` |
 | `claimDeposit(txId)` | Claims a Bitcoin deposit to the wallet | `Promise<WalletLeaf[] \| undefined>` |
+| `getStaticDepositStatus(options)` | Reads the state of one static deposit | `Promise<StaticDepositStatus>` |
+| `getStaticDepositStatuses(optionsList)` | Reads the states of multiple static deposits | `Promise<StaticDepositStatus[]>` |
 | `getClaimStaticDepositQuote(options)` | Gets a static-deposit credit quote and calculates the claim fee | `Promise<ClaimStaticDepositQuote>` |
 | `claimStaticDeposit(txId, options?)` | Claims a static deposit with an optional fee cap | `Promise<ClaimStaticDepositResult>` |
 | `refundStaticDeposit(options)` | Refunds a static deposit back to a Bitcoin address | `Promise<string>` |
@@ -320,6 +324,23 @@ console.log('Balance:', balance, 'satoshis')
 console.log('Balance in BTC:', Number(balance) / 1e8)
 ```
 
+##### `getBalanceDetails()`
+
+Refreshes the Spark SDK balance from the coordinator and then reads the SDK's cached breakdown. This method is available on writable accounts and always uses the Spark SDK, including when `sparkscan` is configured.
+
+**Returns:** `Promise<SparkBalanceDetails>` with the following fields:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `available` | `bigint` | Satoshis currently available to send. |
+| `owned` | `bigint` | Total owned satoshis, including leaves locked or pending in outgoing transfers and optimization swaps. |
+| `incoming` | `bigint` | Satoshis in unclaimed inbound transfers and single-use deposits waiting to confirm. |
+| `optimizing` | `boolean` | Whether the wallet is optimizing its Bitcoin leaves. |
+
+##### `isOptimizationInProgress()`
+
+**Returns:** `Promise<boolean>` from the Spark SDK. Check this state without refreshing the balance.
+
 ##### `getTokenBalance(tokenAddress)`
 Returns the balance for a specific token.
 
@@ -477,6 +498,26 @@ Claims a deposit to a single-use Bitcoin address. Wait for at least three Bitcoi
 const leaves = await account.claimDeposit('bitcoin_tx_id...')
 console.log('Claimed deposit:', leaves)
 ```
+
+##### `getStaticDepositStatus(options)` and `getStaticDepositStatuses(optionsList)`
+
+Read the status of a Bitcoin outpoint from a writable account. The batch method scans coordinator UTXOs and Spark Service Provider claim requests once and returns statuses in input order. Both methods read evidence without initiating a claim or refund.
+
+Supply a non-empty Bitcoin transaction ID as `txId`. Supply `outputIndex` as a non-negative safe integer to identify the output. If you omit it, the wallet uses the only output index found in the available evidence. Multiple observed outputs return `unknown` with reason `AMBIGUOUS_OUTPUT`.
+
+The package exports `GetStaticDepositStatusOptions` and `StaticDepositStatus` for the request and discriminated result. Each result includes `transactionId` and includes `outputIndex` when supplied or resolved.
+
+| `status` | Meaning | Additional fields |
+| --- | --- | --- |
+| `awaiting-confirmations` | The coordinator sees the deposit and reports it as unconfirmed. | |
+| `claimable` | The coordinator reports a confirmed, unclaimed output at the time of the scan. | |
+| `claim-in-progress` | An active claim request has no confirmed completion in the evidence. | `requestId`, `requestStatus`, `creditAmountSats` |
+| `claimed` | The Spark transfer for the claim completed. | `requestId`, `transferId`, `creditAmountSats` |
+| `unknown` | The scan cannot establish a state. | `reason`, optional `observedClaimStatuses` |
+
+`requestStatus` reports the observed provider value for diagnostics. Completion depends on the Spark transfer. An inconclusive `unknown` can have reason `NOT_FOUND`, `AMBIGUOUS_OUTPUT`, `CONFLICTING_EVIDENCE`, `INCOMPLETE_EVIDENCE`, or `MALFORMED_CLAIM_RESULT`. Poll again after transient failures. A status lookup does not establish whether an output was refunded or otherwise spent on Bitcoin.
+
+Input validation throws `ValueError`. Evidence fetch or pagination failures can reject the call.
 
 ##### `getClaimStaticDepositQuote(options)`
 

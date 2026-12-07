@@ -6,7 +6,7 @@ schemaType: APIReference
 icon: Code
 ---
 
-This reference covers `@tetherto/wdk-wallet-tron@1.0.0-beta.19`.
+This reference covers `@tetherto/wdk-wallet-tron@1.0.0-beta.21`.
 
 ## Table of Contents
 
@@ -183,7 +183,8 @@ const account = new WalletAccountTron(seedPhrase, "0'/0/0", {
 | Method | Description | Returns | Throws |
 |--------|-------------|---------|--------|
 | `getAddress()` | Returns the account's Tron address | `Promise\<string\>` | - |
-| `sign(message)` | Signs a message using the account's private key | `Promise\<string\>` | `DisposalError` after account disposal |
+| `sign(message)` | Signs a message through the account signer | `Promise\<string\>` | `DisposalError` after account disposal |
+| `signTypedData(typedData)` | Signs TRON typed data through the account signer | `Promise\<string\>` | `DisposalError` after account disposal |
 | `verify(message, signature)` | Verifies a message signature | `Promise\<boolean\>` | - |
 | `signTransaction(tx)` | Signs a Tron transaction without broadcasting it | `Promise\<TronSignedTransaction\>` | If no provider, fee exceeds `transactionMaxFee`, or an unsigned pre-built transaction has inconsistent raw data or a missing or mismatched owner. `DisposalError` after account disposal |
 | `sendTransaction(tx)` | Builds and sends a transaction, or broadcasts a signed transaction | `Promise\<{hash: string, fee: bigint, activationFee: bigint}\>` | If no provider or fee exceeds `transactionMaxFee`; unsigned pre-built inputs also require consistent raw data and a matching owner. `DisposalError` after account disposal |
@@ -241,6 +242,12 @@ const isValid = await account.verify('Hello, Tron!', signature)
 console.log('Signature valid:', isValid)
 ```
 
+##### `signTypedData(typedData)`
+
+Signs the structured `{ domain, types, message }` payload through the account’s signer. Import the `TypedData` type from the package root. For the bundled signers, use TRON base58 addresses for address fields in the message and for `domain.verifyingContract` if supplied. This method returns `Promise<string>` and performs no broadcast.
+
+Provide `signTypedData()` on custom TRON signers if the application signs typed data. A disposed account raises `DisposalError`.
+
 ##### `signTransaction(tx)`
 Signs a Tron transaction and returns the signed transaction object. This method does not broadcast the transaction.
 
@@ -252,6 +259,7 @@ Signs a Tron transaction and returns the signed transaction object. This method 
 **Throws:**
 - `ProviderRequiredError` if no TronWeb provider is configured
 - `MaximumFeeExceededError` if the fee exceeds `transactionMaxFee`
+- `AssertionError` when building a transaction if the latest block is more than five minutes ahead of the device clock
 - Error if an unsigned pre-built transaction's `txID` does not match its serialized raw data
 - Error if a pre-built transaction's first contract omits `owner_address` or names a different account
 
@@ -325,7 +333,8 @@ Transfers TRC20 tokens using smart contract call.
 
 **Throws:** 
 - `ProviderRequiredError` if no TronWeb provider is configured
-- `MaximumFeeExceededError` if the fee exceeds `transferMaxFee`
+- `MaximumFeeExceededError` if full-price energy plus estimated bandwidth exceeds `transferMaxFee`
+- `AssertionError` if the latest block is more than five minutes ahead of the device clock
 - `TransferError` with reason `TransferErrorReason.INSUFFICIENT_TOKEN_BALANCE` if transfer simulation reverts and the token balance is below the amount
 
 **Example:**
@@ -670,7 +679,9 @@ interface TronSmartContractCall {
 type Transaction = import('tronweb').Types.Transaction;
 ```
 
-`ContractFunctionParameter` and `TriggerSmartContractOptions` are TronWeb types used by `transactionBuilder.triggerSmartContract()`. Pre-built `Transaction` values are the unsigned transaction objects returned by TronWeb transaction-builder methods.
+`ContractFunctionParameter` and `TriggerSmartContractOptions` are TronWeb types. The wallet builds call descriptors locally using the node’s latest reference block. It ignores descriptor options `_isConstant`, `estimateEnergy`, `confirmed`, and `blockHeader`. To submit a pre-built transaction, pass the transaction object itself.
+
+When the wallet builds a transaction, it sets expiration to one minute after the reference block’s timestamp. It raises `AssertionError` if the node’s latest block is more than five minutes ahead of the device clock.
 
 ### TransferOptions
 

@@ -18,7 +18,7 @@ console.log('Signature:', signature)
 
 ## Verify a Signature
 
-Use [`account.toReadOnlyAccount()`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#toreadonlyaccount) when you need a read-only view that can verify before and after the Safe is deployed:
+Use [`account.toReadOnlyAccount()`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#toreadonlyaccount) to verify with a read-only view of your account:
 
 ```javascript title="Verify Signature"
 const readOnlyAccount = await account.toReadOnlyAccount()
@@ -26,17 +26,25 @@ const isValid = await readOnlyAccount.verify('Hello, ERC-4337!', signature)
 console.log('Signature valid:', isValid)
 ```
 
-For a deployed Safe, verification calls the Safe contract’s ERC-1271 `isValidSignature()`. For an undeployed Safe, it recovers the signer from the SafeMessage signature and compares it with the known owner. An undeployed account created with `fromSafeAddress()` has no owner and throws `UnsupportedOperationError`. Verification checks deployment through the RPC provider.
+WDK accepts both the SafeMessage signature and its ERC-6492 wrapper. It extracts the inner signature, then calls the deployed Safe's ERC-1271 `isValidSignature()`. Before deployment, an owner-backed Safe account instead checks that the inner signature recovers its known owner. A read-only account made from the Safe address alone throws `UnsupportedOperationError` if the Safe is undeployed. The deployment check requires an RPC provider.
 
 ### Undeployed Safe Signatures
 
-<Callout type="warn">
-WDK can verify a signature before deployment when it knows the Safe owner. Deploy the Safe before using the signature with a permit or login flow that calls ERC-1271 `isValidSignature()` on the Safe contract.
-</Callout>
+Before deployment, `sign()` and `signTypedData()` wrap the signature and Safe deployment data in ERC-6492. An ERC-6492 verifier can simulate deployment and validate the signature. WDK's owner-based check does not run the bundled deployment call.
+
+For an integration that calls only ERC-1271, deploy the Safe before verification. When creating a signature before deployment for that integration, extract the inner signature for use once the Safe is deployed:
+
+```javascript title="Extract the ERC-1271 signature"
+import { WalletAccountReadOnlyEvmErc4337 } from '@tetherto/wdk-wallet-evm-erc-4337'
+
+const erc1271Signature = WalletAccountReadOnlyEvmErc4337.unwrapErc6492Signature(signature)
+```
+
+This helper extracts the inner signature without verifying it. Keep the wrapper when sending to an ERC-6492 verifier before deployment.
 
 ## Sign Typed Data (EIP-712)
 
-You can sign EIP-712 structured data using [`account.signTypedData()`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#signtypeddatatypeddata). The same provider, signer and [undeployed Safe limitations](#undeployed-safe-signatures) apply.
+You can sign EIP-712 structured data using [`account.signTypedData()`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#signtypeddatatypeddata). The same provider, signer and [undeployed Safe signature format](#undeployed-safe-signatures) apply.
 
 ```javascript title="Sign Typed Data"
 const typedData = {

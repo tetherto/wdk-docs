@@ -6,7 +6,7 @@ schemaType: APIReference
 icon: Code
 ---
 
-This reference documents `@tetherto/wdk@1.0.0-beta.23`. See the [base-wallet contracts](#base-wallet-signer-contracts) and [WdkPolicies](#wdkpolicies) for their package versions. For policy setup and migration, see [Transaction Policies](/sdk/core-module/guides/transaction-policies).
+This reference documents `@tetherto/wdk@1.0.0-beta.24`. See the [base-wallet contracts](#base-wallet-signer-contracts) and [WdkPolicies](#wdkpolicies) for their package versions. For policy setup and migration, see [Transaction Policies](/sdk/core-module/guides/transaction-policies).
 
 ## Table of Contents
 
@@ -234,7 +234,7 @@ Disposes all registered wallets when called without arguments, or only the walle
 
 For each selected wallet, WDK calls the manager's `dispose()` and unregisters the wallet. A later account lookup fails until a wallet is registered again. If manager cleanup throws, the error propagates before that wallet is unregistered. Dispose [attached policies](/sdk/core-module/guides/transaction-policies#dispose-policies) separately.
 
-Signer cleanup follows the installed concrete wallet's ownership behavior; the base contract alone does not establish which supplied signers survive disposal. WDK itself does not overwrite the seed passed to `new WDK(seed)`. See [disposal and signer ownership](#disposal-and-signer-ownership) and [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle) before sharing signer or seed references.
+Signer cleanup follows the installed concrete wallet's ownership behavior; the base contract alone does not establish which supplied signers survive disposal. WDK keeps the seed passed to `new WDK(seed)` so the instance can register wallets again. Dispose the wallets and release the instance when the session ends. Clear mutable seed buffers after their final use. See [disposal and signer ownership](#disposal-and-signer-ownership) and [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle) before sharing signer or seed references.
 
 **Parameters:**
 - `blockchains` (string[], optional): The blockchain identifiers to dispose. Omit this parameter to dispose every registered wallet.
@@ -295,7 +295,7 @@ console.log('Seed phrase valid:', isInvalid) // false
 
 ## WdkPolicies
 
-`@tetherto/wdk-policies@1.0.0-beta.1` exports the `WdkPolicies` class and the policy types below. Policies run in the caller's process as an opt-in guardrail. They are not a security boundary against code in that process.
+`@tetherto/wdk-policies@1.0.0-beta.3` exports the `WdkPolicies` class and the policy types below. Policies run in the caller's process as an opt-in guardrail. They are not a security boundary against code in that process.
 
 ```javascript title="Import the Policy Plugin"
 import WdkPolicies, {
@@ -316,7 +316,7 @@ import WdkPolicies, {
 | `getExclusions()` | Returns the frozen union of default exclusions and custom additions. | `readonly string[]` |
 | `dispose(blockchains?)` | Removes policy bindings for the named wallet array. Omitting the array clears all policies. | `void` |
 
-Attach the intended wallet identifiers before registering policies bound to them. Invalid options or policy definitions, unknown wallet bindings, and rules that explicitly name excluded methods throw `PolicyConfigurationError`. Policy disposal does not unregister wallets or remove the middleware from Core; see [policy disposal](/sdk/core-module/guides/transaction-policies#dispose-policies).
+Attach the intended wallet identifiers before registering policies bound to them. Invalid options or policy definitions, unknown wallet bindings, and rules that explicitly name excluded methods throw `PolicyConfigurationError`. Policy disposal leaves wallet registrations and Core middleware in place. A call already being evaluated can finish under the earlier policies after replacement or disposal. See [policy disposal](/sdk/core-module/guides/transaction-policies#dispose-policies).
 
 ### Policy Types
 
@@ -327,6 +327,8 @@ import type {
   WdkPoliciesOptions,
   Policy,
   PolicyRule,
+  AccountIdentifier,
+  AddressIdentifier,
   PolicyCondition,
   PolicyContext,
   PolicyAction,
@@ -347,6 +349,8 @@ interface WdkPoliciesOptions {
 
 type PolicyAction = 'ALLOW' | 'DENY'
 type PolicyScope = 'project' | 'account'
+type AddressIdentifier = { address: string }
+type AccountIdentifier = string | number | AddressIdentifier
 type PolicyOperation = string
 type DenialCode =
   | 'RULE_DENIED'
@@ -378,7 +382,7 @@ interface Policy {
   name: string
   scope: PolicyScope
   wallet?: string | string[]
-  accounts?: Array<string | number>
+  accounts?: AccountIdentifier[]
   rules: PolicyRule[]
 }
 
@@ -405,13 +409,13 @@ interface SimulationResult {
 }
 ```
 
-`wallet` is the identifier passed to `wdk.registerWallet()` and attached to the plugin. A project policy without `wallet` applies across attached wallets; specifying `wallet` narrows it. Account-scoped policies require both `wallet` and `accounts`. Numeric account entries match indexed retrieval only. String entries match the account's captured full path, not a relative derivation input. See [policy scopes](/sdk/core-module/guides/transaction-policies#scope-policies).
+`wallet` is the identifier passed to `wdk.registerWallet()` and attached to the plugin. A project policy without `wallet` applies across attached wallets; specifying `wallet` narrows it. Account-scoped policies require both `wallet` and `accounts`. A number matches indexed retrieval. A string matches the account’s captured full path. An `{ address }` entry matches the value from `account.getAddress()` regardless of retrieval method, including for an account without a path. Any matching entry selects the account. See [policy scopes](/sdk/core-module/guides/transaction-policies#scope-policies) for address lookup, caching, and comparison rules.
 
 `operation` accepts a non-empty method name, an array of names, or `*`. Conditions receive the frozen context and snapshotted arguments in method-signature order. Read `args[0]` for the first argument and check optional positions before using them. Every condition must match. A condition error or timeout makes an `ALLOW` rule unmatched and makes a `DENY` rule block the call. `override_broader_scope` is valid only on account-scoped `ALLOW` rules; a matching account-scoped `DENY` still wins.
 
 `maxConditionTimeoutMs` sets the plugin-wide ceiling. `conditionTimeoutMs` applies to the policies in one `register()` call and is capped at that ceiling. Both default to `30000` milliseconds and must be positive, finite numbers. `policyExclusions` only adds names to the defaults. `state` on rules or registration options and `onSuccess` are reserved and ignored at runtime; keep counters and durable state in application-owned logic.
 
-Runtime `account.simulate.<method>(...)` mirrors return `SimulationResult` without invoking the governed method. `code` is `null` on an allowed result and identifies the denial path otherwise. `trace` records the rules evaluated, in evaluation order. See [policy simulation](/sdk/core-module/guides/transaction-policies#simulate-before-execution) for its runtime and TypeScript limits.
+Runtime `account.simulate.<method>(...)` mirrors return `SimulationResult` without invoking the governed method. A required address lookup that fails rejects the promise before evaluation. `code` is `null` on an allowed result and identifies the denial path otherwise. `trace` records the rules evaluated, in evaluation order. See [policy simulation](/sdk/core-module/guides/transaction-policies#simulate-before-execution) for its runtime and TypeScript limits.
 
 ### Policy Constants And Errors
 
@@ -429,22 +433,20 @@ Runtime `account.simulate.<method>(...)` mirrors return `SimulationResult` witho
 
 ## Base Wallet Signer Contracts
 
-These contracts cover `@tetherto/wdk-wallet@1.0.0-beta.26`, with the release-specific changes identified below. They describe the base package used by module authors; a concrete wallet must implement the relevant support before applications can use it. Updating a direct base-wallet dependency does not upgrade the separate copy pinned by another wallet package.
+These contracts cover `@tetherto/wdk-wallet@1.0.0-beta.28`, with the release-specific changes identified below. They describe the base package used by module authors; a concrete wallet must implement the relevant support before applications can use it. Updating a direct base-wallet dependency does not upgrade the separate copy pinned by another wallet package.
 
 <Callout type="warn">
 The concrete wallet versions below use separate base-package versions. Installing base wallet directly does not add its `config` getter to a wallet pinned to an older base package. Disposal checks also depend on the concrete module's implementation.
 
 | Base-wallet dependency | Concrete wallet versions |
 | --- | --- |
-| `1.0.0-beta.17` | Bitcoin beta.18, Aptos beta.7, TON beta.20, TON Gasless beta.18, TRON GasFree beta.14 |
-| `1.0.0-beta.19` | Solana Gasless beta.8, Safe beta.4, Squads beta.5 |
-| `1.0.0-beta.25` | ERC-4337 beta.26, EIP-7702 beta.13, Spark beta.33, Solana beta.21 |
-| `1.0.0-beta.26` | EVM beta.27, TRON beta.19 |
+| `1.0.0-beta.19` | Safe beta.5, Squads beta.6 |
+| `1.0.0-beta.28` | Aptos beta.8, Bitcoin beta.19, EVM beta.29, ERC-4337 beta.28, EIP-7702 beta.15, Solana beta.23, Solana Gasless beta.10, Spark beta.35, TON beta.21, TON Gasless beta.19, TRON beta.21, TRON Gas-Free beta.16 |
 </Callout>
 
-When Core beta.23 resolves base wallet beta.26 and EVM beta.26 resolves beta.25, the TypeScript declarations can reject `registerWallet()` with `TS2345` because the base classes declare separate private `_seed` fields. JavaScript construction and registration work with this package set. EVM beta.27 pins base wallet beta.26, so it can share the same base package instance as Core beta.23 when both resolve that version.
+Core beta.24 declares `@tetherto/wdk-wallet@^1.0.0-beta.28`. When a concrete wallet resolves a separate version of the base wallet, TypeScript can reject `registerWallet()` with `TS2345` because the base classes declare separate private `_seed` fields. EVM beta.29 pins base wallet beta.28 and can share the same package instance when Core resolves that version.
 
-Module authors can declare `@tetherto/wdk-wallet@1.0.0-beta.26` directly for the base contracts below. Applications using a concrete wallet should use its documented dependencies.
+Module authors can declare `@tetherto/wdk-wallet@1.0.0-beta.28` directly for the base contracts below. Applications using a concrete wallet should use its documented dependencies.
 
 ```javascript title="Import Base Wallet Contracts"
 import WalletManager, { DisposalError, IDisposable, ISigner } from '@tetherto/wdk-wallet'
@@ -489,13 +491,13 @@ When constructed from a mnemonic or raw seed bytes, the base manager retains see
 
 ### Disposal State In Base Wallet Beta.22
 
-`WalletManager.disposed` starts as `false`. After the base `dispose()` completes, it becomes `true`; subsequent calls return immediately. This state describes the base manager. Its cached-account cleanup is unchanged from beta.21; concrete managers and accounts remain responsible for their [signer ownership behavior](#disposal-and-signer-ownership). A `true` value does not prove that caller-owned secrets or external signer resources were cleared.
+`WalletManager.disposed` starts as `false`. After the base `dispose()` completes, it becomes `true`; subsequent calls return immediately. This state describes the base manager. Its cached-account cleanup is unchanged from beta.21. Concrete managers and accounts remain responsible for their [signer ownership behavior](#disposal-and-signer-ownership). A `true` value does not prove that caller-owned secrets or external signer resources were cleared.
 
 Beta.22 exports `DisposalError` from both `@tetherto/wdk-wallet` and `@tetherto/wdk-wallet/protocols`. It extends `WdkError` and identifies operations rejected because an object has been disposed. The signer, account, and protocol contracts describe disposal failures; concrete implementations supply the checks.
 
 ### Signer Registration After Disposal In Base Wallet Beta.23
 
-The base manager's `addSigner(name, signer)` now throws `DisposalError` when `disposed` is `true`, before validating the name or storing the signer. Create a fresh manager instead of registering another signer on a disposed one. This check applies to the base implementation; verify which base version a concrete wallet uses and whether it overrides the method.
+The base manager's `addSigner(name, signer)` now throws `DisposalError` when `disposed` is `true`, before validating the name or storing the signer. Create a fresh manager instead of registering another signer on a disposed one. This check applies to the base implementation. Verify which base version a concrete wallet uses and whether it overrides the method. Starting in beta.27, the signer registry treats names that match inherited object properties as ordinary keys.
 
 ## IWalletAccount
 

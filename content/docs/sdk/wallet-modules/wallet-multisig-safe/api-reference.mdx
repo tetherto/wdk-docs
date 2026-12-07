@@ -5,7 +5,7 @@ docType: reference
 schemaType: APIReference
 ---
 
-This reference covers `@tetherto/wdk-wallet-multisig-safe` **1.0.0-beta.4**. Runtime behavior and declarations are checked against the [published revision](https://github.com/tetherto/wdk-wallet-multisig-safe/tree/17e5d9e0d3d77726e923718762b7be3f5fe38386).
+This reference covers `@tetherto/wdk-wallet-multisig-safe` **1.0.0-beta.5**. Runtime behavior and declarations are checked against the [published revision](https://github.com/tetherto/wdk-wallet-multisig-safe/tree/d939940837783d70edf3871ba749e8f5f234791f).
 
 ## Imports
 
@@ -16,6 +16,7 @@ import WalletManagerMultisigSafe, {
   WalletAccountMultisigSafe,
   WalletAccountReadOnlyMultisigSafe,
   SafeTxServiceCoordinator,
+  AbstractionKitError,
   ConfigurationError,
   HashMismatchError,
   toJsonSafe
@@ -187,23 +188,23 @@ Inherited polling getters are `defaultWaitInterval: number` (4000 ms) and `defau
 
 #### getProposal
 
-`getProposal(proposalId)` returns `Promise<MultisigProposal or null>`. Reads coordinator data and returns identifier, confirmations, threshold and status. Status is `executed` when the stored UserOperation has an Ethereum transaction hash, otherwise `pending`. This is not a receipt-success check and does not expose the full payment payload. Returns null when the coordinator returns no item; the default hosted-service lookup rejects for an unknown identifier.
+`getProposal(proposalId)` returns `Promise<MultisigProposal or null>`. Reads coordinator data and returns identifier, confirmations, threshold and status. Status is `executed` when the stored UserOperation has an Ethereum transaction hash, otherwise `pending`. This is not a receipt-success check and does not expose the full payment payload. Returns `null` when the coordinator reports the item missing, including the default Safe Transaction Service lookup. Other coordinator failures propagate.
 
 #### getProposals
 
-`getProposals(proposalIds)` returns `Promise<Record<string, MultisigProposal or null>>`. Looks up the supplied string identifiers in parallel. Missing proposals produce null entries only when the coordinator returns null. With the default hosted service, an unknown identifier rejects the whole batch.
+`getProposals(proposalIds)` returns `Promise<Record<string, MultisigProposal or null>>`. Looks up the supplied string identifiers in parallel. Missing proposals produce `null` entries. A failure such as a rejected service request rejects the whole batch.
 
 #### isReadyToExecute
 
-`isReadyToExecute(proposalId)` returns `Promise<boolean>`. Returns whether the coordinator reports enough confirmations. Returns false when the coordinator returns no proposal; the default hosted service rejects unknown identifiers. It does not check receipt success or guarantee executable on-chain state.
+`isReadyToExecute(proposalId)` returns `Promise<boolean>`. Returns whether the coordinator reports enough confirmations. Returns `false` for a missing proposal. The result counts confirmations and does not check receipt success or executable on-chain state.
 
 #### getMessageProposal
 
-`getMessageProposal(messageId)` returns `Promise<MultisigMessageProposal or null>`. Returns the message, confirmations, threshold and optional combined signature from coordinator data, or null when the coordinator returns no message. The default hosted service rejects unknown identifiers.
+`getMessageProposal(messageId)` returns `Promise<MultisigMessageProposal or null>`. Returns the message, confirmations, threshold and optional combined signature from coordinator data, or `null` when the coordinator reports the message missing. Other coordinator failures propagate.
 
 #### getMessageProposals
 
-`getMessageProposals(messageIds)` returns `Promise<Record<string, MultisigMessageProposal or null>>`. Looks up string message identifiers in parallel. Missing entries are null only when the coordinator returns null; an unknown identifier rejects the whole batch with the default hosted service.
+`getMessageProposals(messageIds)` returns `Promise<Record<string, MultisigMessageProposal or null>>`. Looks up string message identifiers in parallel. Missing messages produce `null` entries. Other coordinator failures reject the whole batch.
 
 #### quoteDeploy
 
@@ -302,7 +303,7 @@ The caller owns a supplied account's lifetime: Safe disposal drops its reference
 
 #### approveMessageProposal
 
-`approveMessageProposal(messageId)` returns `Promise<MultisigMessageProposal & MultisigSignature>`. Checks membership, loads the message, verifies its hash against the requested ID and adds this owner signature. Missing or mismatched messages fail before signing.
+`approveMessageProposal(messageId)` returns `Promise<MultisigMessageProposal & MultisigSignature>`. Checks membership, loads the message, verifies its hash against the requested ID and adds this owner signature. A missing message throws `NoSuchElementError`. A hash mismatch throws `HashMismatchError` before signing.
 
 #### validateSignerIsOwner
 
@@ -318,11 +319,13 @@ The caller owns a supplied account's lifetime: Safe disposal drops its reference
 
 #### proposeTransfer
 
-`proposeTransfer(transferOptions, options?)` returns `Promise<MultisigProposal & MultisigInteractionResult>`. Accepts ERC-20 `{ token, recipient, amount }` and the same proposal options. The token-paid branch checks its estimate against `transferMaxFee` using greater-than, so equality passes. Native and sponsored branches do not enforce that cap. The check is not a later execution cap.
+`proposeTransfer(transferOptions, options?)` returns `Promise<MultisigProposal & MultisigInteractionResult>`. Accepts ERC-20 `{ token, recipient, amount }` and the same proposal options. In token mode, if the builder generates an ERC-20 approval and `transferMaxFee` is supplied, the approval uses that amount in paymaster token base units. Below-cost approval or a final fee above the cap throws `ValueError` before signing. Equality passes. An AA50 paymaster repayment failure with the cap set throws an `Error` with the original failure as its cause.
+
+See [Transfer Max Fee](/sdk/wallet-modules/wallet-multisig-safe/configuration#transfer-max-fee) for the scope of this check. Uncapped token flows can throw `AbstractionKitError` if the final paymaster cost exceeds the approval amount.
 
 #### approveProposal
 
-`approveProposal(proposalId)` returns `Promise<MultisigProposal & MultisigInteractionResult>`. Validates membership and operation hash, signs and shares the confirmation. Returns pending even at threshold; no auto-execution option is accepted.
+`approveProposal(proposalId)` returns `Promise<MultisigProposal & MultisigInteractionResult>`. Validates membership and operation hash, signs and shares the confirmation. Missing proposals throw `NoSuchElementError`. The result stays pending at threshold. Call `executeProposal()` separately.
 
 #### rejectProposal
 
@@ -330,7 +333,7 @@ The caller owns a supplied account's lifetime: Safe disposal drops its reference
 
 #### executeProposal
 
-`executeProposal(proposalId)` returns `Promise<TransactionResult>`. Requires enough confirmations and a matching operation hash, aggregates signatures and submits through the bundler. Returns a UserOperation hash and maximum fee in the operation's payment asset, not an observed charged fee. Fee decoding can throw `AbstractionKitError` before submission; see [Fee Results](/sdk/wallet-modules/wallet-multisig-safe/configuration#fee-results). Confirm the receipt before declaring success.
+`executeProposal(proposalId)` returns `Promise<TransactionResult>`. Requires enough confirmations and a matching operation hash, aggregates signatures and submits through the bundler. Missing proposals throw `NoSuchElementError`. Returns a UserOperation hash and maximum fee in the operation's payment asset, not an observed charged fee. Fee decoding can throw `AbstractionKitError` before submission; see [Fee Results](/sdk/wallet-modules/wallet-multisig-safe/configuration#fee-results). Confirm the receipt before declaring success.
 
 #### addOwner
 
@@ -414,23 +417,23 @@ The caller owns a supplied account's lifetime: Safe disposal drops its reference
 
 #### getProposal
 
-`getProposal(proposalId)` returns `Promise<MultisigProposal or null>`. Reads coordinator data and returns identifier, confirmations, threshold and status. Status is `executed` when the stored UserOperation has an Ethereum transaction hash, otherwise `pending`. This is not a receipt-success check and does not expose the full payment payload. Returns null when the coordinator returns no item; the default hosted-service lookup rejects for an unknown identifier.
+`getProposal(proposalId)` returns `Promise<MultisigProposal or null>`. Reads coordinator data and returns identifier, confirmations, threshold and status. Status is `executed` when the stored UserOperation has an Ethereum transaction hash, otherwise `pending`. This is not a receipt-success check and does not expose the full payment payload. Returns `null` when the coordinator reports the item missing, including the default Safe Transaction Service lookup. Other coordinator failures propagate.
 
 #### getProposals
 
-`getProposals(proposalIds)` returns `Promise<Record<string, MultisigProposal or null>>`. Looks up the supplied string identifiers in parallel. Missing proposals produce null entries only when the coordinator returns null. With the default hosted service, an unknown identifier rejects the whole batch.
+`getProposals(proposalIds)` returns `Promise<Record<string, MultisigProposal or null>>`. Looks up the supplied string identifiers in parallel. Missing proposals produce `null` entries. A failure such as a rejected service request rejects the whole batch.
 
 #### isReadyToExecute
 
-`isReadyToExecute(proposalId)` returns `Promise<boolean>`. Returns whether the coordinator reports enough confirmations. Returns false when the coordinator returns no proposal; the default hosted service rejects unknown identifiers. It does not check receipt success or guarantee executable on-chain state.
+`isReadyToExecute(proposalId)` returns `Promise<boolean>`. Returns whether the coordinator reports enough confirmations. Returns `false` for a missing proposal. The result counts confirmations and does not check receipt success or executable on-chain state.
 
 #### getMessageProposal
 
-`getMessageProposal(messageId)` returns `Promise<MultisigMessageProposal or null>`. Returns the message, confirmations, threshold and optional combined signature from coordinator data, or null when the coordinator returns no message. The default hosted service rejects unknown identifiers.
+`getMessageProposal(messageId)` returns `Promise<MultisigMessageProposal or null>`. Returns the message, confirmations, threshold and optional combined signature from coordinator data, or `null` when the coordinator reports the message missing. Other coordinator failures propagate.
 
 #### getMessageProposals
 
-`getMessageProposals(messageIds)` returns `Promise<Record<string, MultisigMessageProposal or null>>`. Looks up string message identifiers in parallel. Missing entries are null only when the coordinator returns null; an unknown identifier rejects the whole batch with the default hosted service.
+`getMessageProposals(messageIds)` returns `Promise<Record<string, MultisigMessageProposal or null>>`. Looks up string message identifiers in parallel. Missing messages produce `null` entries. Other coordinator failures reject the whole batch.
 
 #### quoteDeploy
 
@@ -472,15 +475,17 @@ The JavaScript export is an extendable base whose unimplemented operations throw
 
 #### submitProposal
 
-`submitProposal(proposalId, proposal)` returns `Promise<void>`. Persist the complete signed operation under its identifier.
+`submitProposal(proposalId, proposal)` returns `Promise<void>`. Persist the payload under its identifier. The payload contains `entryPoint`, `moduleAddress`, `safeAddress`, an EntryPoint v0.6 `userOperation`, and `options` with `validAfter: 0` and `validUntil: 0`. The submitted `userOperation.signature` is the proposing owner’s 65-byte EIP-712 signature, in the same format as a later `confirmProposal()` signature. Store it as the first confirmation with the owner’s address so the Safe can count and assemble confirmations.
 
 #### getProposal
 
-`getProposal(proposalId)` returns `Promise<TProposalResponse or null>`. Return the stored Safe operation with its UserOperation and confirmations, or null when absent.
+`getProposal(proposalId)` returns `Promise<TProposalResponse or null>`. Return the stored operation with `userOperation` and a `confirmations` array of owner addresses and their signatures as `{ owner, signature }`. Return `null` when the item is absent. Preserve the signed EntryPoint v0.6 fields. Numeric nonce and gas values can be decimal strings. Keep `paymasterAndData`, or supply the equivalent split `paymaster` address and `paymasterData` bytes. The wallet combines them when rebuilding a response. Use `0x` for `paymasterAndData` when the operation has no paymaster.
+
+An optional outer `preparedSignature` supplies the complete operation signature at execution. Otherwise the wallet assembles it from confirmations.
 
 #### confirmProposal
 
-`confirmProposal(proposalId, signature)` returns `Promise<void>`. Add one owner confirmation to the operation.
+`confirmProposal(proposalId, signature)` returns `Promise<void>`. Add the owner’s 65-byte proposal signature to the stored operation’s confirmations.
 
 #### submitMessage
 
@@ -488,7 +493,7 @@ The JavaScript export is an extendable base whose unimplemented operations throw
 
 #### getMessage
 
-`getMessage(messageId)` returns `Promise<TMessageResponse or null>`. Return the message, confirmations and assembled `preparedSignature` where available.
+`getMessage(messageId)` returns `Promise<TMessageResponse or null>`. Return the original `message`, `confirmations`, and an assembled `preparedSignature` when available. Return `null` when the item is absent.
 
 #### confirmMessage
 
@@ -523,11 +528,11 @@ Service initialization occurs on the first request. The published service respon
 
 #### getProposal
 
-`getProposal(proposalId)` returns `Promise<TProposalResponse or null>`. Returns the stored Safe operation with its UserOperation and confirmations. The default coordinator only maps errors containing `not found` to null. The hosted service's unknown-ID response, `No SafeOperation matches the given query.`, instead rejects with a plain `Error`.
+`getProposal(proposalId)` returns `Promise<TProposalResponse or null>`. Returns the stored Safe operation with its UserOperation and confirmations. The coordinator returns `null` for the service’s missing-item responses, including a message that says no operation matches the query. It propagates other errors.
 
 #### confirmProposal
 
-`confirmProposal(proposalId, signature)` returns `Promise<void>`. Add one owner confirmation to the operation.
+`confirmProposal(proposalId, signature)` returns `Promise<void>`. Add the owner’s 65-byte proposal signature to the stored operation’s confirmations.
 
 #### submitMessage
 
@@ -535,7 +540,7 @@ Service initialization occurs on the first request. The published service respon
 
 #### getMessage
 
-`getMessage(messageId)` returns `Promise<TMessageResponse or null>`. Returns the message, confirmations and assembled `preparedSignature` where available. As with proposal lookups, the default coordinator only maps errors containing `not found` to null; the hosted service's `No SafeMessage matches the given query.` response rejects with a plain `Error`.
+`getMessage(messageId)` returns `Promise<TMessageResponse or null>`. Returns the message, confirmations and assembled `preparedSignature` where available. The coordinator returns `null` for the service’s missing-item responses, including a message that says no stored message matches the query. It propagates other errors.
 
 #### confirmMessage
 
@@ -558,13 +563,13 @@ Service initialization occurs on the first request. The published service respon
 
 `MultisigInfo` has owners and threshold. `MultisigProposal` has `proposalId`, `confirmations`, `threshold` and a string `status`; do not narrow the shared public type to a fixed enum. `MultisigInteractionResult` optionally contains `{ hash, fee }` under `transaction`. `MultisigMessageProposal` has `messageId`, `message`, counts and a nullable combined signature; `MultisigSignature` adds the current owner `signature`. `MultisigTransactionOptions` contains optional `autoExecute`; `MultisigOptions` contains optional `threshold`.
 
-Runtime Safe proposal statuses described above reflect coordinator/submission state. Always check the receipt for success. Missing-item results depend on the coordinator: a null response remains null, while the default hosted service rejects unknown identifiers and any bulk lookup containing one.
+Runtime Safe proposal statuses described above reflect coordinator/submission state. Always check the receipt for success. Both the default service coordinator and custom coordinators that follow the interface return `null` for missing items. Bulk methods keep a null value for each missing identifier.
 
 `DEFAULT_SAFE_MODULES_VERSION` is `0.2.0`; `DEFAULT_SAFE_VERSION` is `1.4.1`. Only the documented root exports and `./package` metadata subpath are public; do not import internal helpers.
 
 ## Errors and Unsupported Operations
 
-The root exports `ConfigurationError` and `HashMismatchError`. Quotes and proposal builders can raise `ConfigurationError` or `AbstractionKitError` during [token paymaster validation](/sdk/wallet-modules/wallet-multisig-safe/configuration#token-paymaster-checks). Calls can also throw WDK base errors, plain errors and provider/coordinator failures. Hosted unknown-ID errors also propagate from approval, rejection and execution lookups as plain `Error`, rather than `NoSuchElementError`; the latter requires a coordinator that returns no item. A hash mismatch must stop signing. Read-only accounts cannot sign or execute proposals. The writable account has no direct `sendTransaction()` or `transfer()` API: use proposals. Normalized `getTransaction()` and inherited `waitForTransaction()` are not implemented by this Safe release.
+The root exports `AbstractionKitError`, `ConfigurationError`, and `HashMismatchError`. Quotes and proposal builders can raise errors during [token paymaster validation](/sdk/wallet-modules/wallet-multisig-safe/configuration#token-paymaster-checks). Approval, rejection, and execution throw `NoSuchElementError` when the coordinator returns a missing item. Other provider and coordinator errors propagate. A hash mismatch must stop signing. Read-only accounts cannot sign or execute proposals. The writable account has no direct `sendTransaction()` or `transfer()` API: use proposals. Normalized `getTransaction()` and inherited `waitForTransaction()` are not implemented by this Safe release.
 
 ## Next Steps
 

@@ -101,6 +101,10 @@ The default-lane quote cache keys on the transaction, fee mode, `paymasterUrl`, 
 
 A caller-supplied signed UserOperation is not rebuilt either. Quoting it does not call the paymaster RPC, and `sendTransaction(signedUserOperation)` forwards it directly to the bundler without repeating the final-paymaster, approval-spender, or fee-cap checks. Do not use a cached or signed operation to bypass a mismatch; submit only an operation built after you verified the intended paymaster URL and contract address.
 
+## Paymaster Fee Increased During the Build
+
+The wallet package exports `AbstractionKitError`. When the paymaster's final gas fields would raise the token cost above the generated approval, the builder throws this error with code `PAYMASTER_ERROR`. This code also covers other paymaster failures. Inspect the error details before retrying. For an insufficient approval, `context` includes the final `tokenCost` and `approveAmount` as strings in token base units.
+
 ## Nonce-Lane Failures
 
 Lane configuration and bundler behavior can fail in several ways:
@@ -120,6 +124,10 @@ Treat a returned hash as submission evidence, not inclusion. Pass the UserOperat
 A known-Safe account verifies signatures through ERC-1271 when the Safe is deployed. If the Safe is undeployed, its verification methods throw `UnsupportedOperationError` because no owner is available for recovery. Calling the factory on the writable [`WalletAccountEvmErc4337`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#walletaccountevmerc4337) class always throws that error. Import `ValueError` and `UnsupportedOperationError` from `@tetherto/wdk-wallet`.
 
 For a non-sponsored quote, an undeployed known Safe throws `ConfigurationError` because building its deployment operation requires the owner address. Confirm the network and address, then use an owner-backed signing flow to deploy the Safe if needed. Do not treat a different address or a sponsored zero-fee quote as a deployment fix: sponsored quotes skip deployment and chain checks and do not prove sponsorship eligibility.
+
+## Existing Safe Binding Errors
+
+A malformed `safeAddress` or `safeAddresses` entry throws `ValueError` during construction. When the configured address differs from the signer's predicted Safe, the first signing or sending operation throws `ConfigurationError` if it cannot confirm the signer as an owner of a deployed Safe. Check the network, Safe address, and active owners before retrying. RPC failures can also propagate.
 
 ## Best Practices
 
