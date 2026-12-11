@@ -76,7 +76,7 @@ Type checking passes without any of these, so test them yourself.
 
 - **Run on Bare.** WDK applications can run wallet operations in a Bare thread, so your Bare entry must work there, dependencies included. The CLI generates the entry, and [`wdk-wallet-btc`](https://github.com/tetherto/wdk-wallet-btc/blob/main/bare.js) shows a released one. If you are blocked, send us the failing dependency, a reproducer, and the affected operations. Only an approved waiver lifts this rule, and it goes in your README.
 - **Resolve one copy of `@tetherto/wdk-wallet`.** Core recognizes protocols with `instanceof`. With a second copy, `registerProtocol()` ignores your module without an error, and `getSwapProtocol()` throws later. Keep the version range the CLI generates.
-- **Keep failures distinct.** Invalid input, unsupported operations, missing configuration, and provider failures are never an empty or successful result. Throw `UnsupportedOperationError` only from a method that declares it; otherwise, implement the operation. Reuse [WDK errors](https://github.com/tetherto/wdk-wallet/blob/main/src/errors.js) and [protocol errors](https://github.com/tetherto/wdk-wallet/blob/main/src/protocols/errors.js) first. Your own errors must extend an error the method declares, so a method that declares `SwidgeError` can throw a subclass of `SwidgeError`. Mark each one with `@throws`.
+- **Keep failures distinct.** Invalid input, unsupported operations, missing configuration, and provider failures are never an empty or successful result. A constructor throws `ValueError` for missing or invalid configuration, even when the parent constructor declares no errors. Throw `UnsupportedOperationError` only from a method that declares it; otherwise, implement the operation. Reuse [WDK errors](https://github.com/tetherto/wdk-wallet/blob/main/src/errors.js) and [protocol errors](https://github.com/tetherto/wdk-wallet/blob/main/src/protocols/errors.js) first. Your own errors must extend an error the method declares, so a method that declares `SwidgeError` can throw a subclass of `SwidgeError`. Mark each one with `@throws`.
 - **Never lose a transaction.** Return transaction identifiers and partial-execution details in results or errors so callers can recover. Keep a failed submission distinct from an unknown broadcast outcome.
 - **Add, don't redefine.** Never change the meaning or return shape of an inherited method.
 - **Export what callers need.** Re-export public types and parent module types from `index.js`, with declarations in `types/`. Do the same for every error your public API can throw, including the `@tetherto/wdk-wallet` errors, so callers can import everything from your package.
@@ -84,8 +84,9 @@ Type checking passes without any of these, so test them yourself.
 
 ### Protocol modules
 
-- **Sign with the host's account.** Never ask for a seed phrase or create a second signer. Use chain module types where they specialize the base ones: EVM calldata goes through [`EvmTransaction`](https://github.com/tetherto/wdk-wallet-evm/blob/main/src/wallet-account-read-only-evm.js).
-- **Report status honestly.** An unrecognized status in a valid response maps to `pending` for swidge and SDA, or `in_progress` for fiat. Invalid identifiers, missing records, and failed requests are errors.
+- **Sign with the host's account.** Never ask for a seed phrase or create a second signer.
+- **Use the chain's types.** A module bound to one chain types the account and transactions with that chain module's classes, not the base interfaces: on EVM, the account is a `WalletAccountEvm` and calldata goes through [`EvmTransaction`](https://github.com/tetherto/wdk-wallet-evm/blob/main/src/wallet-account-read-only-evm.js). Don't check at runtime for methods those types guarantee.
+- **Report status honestly.** An unrecognized status in a valid response, including a transaction receipt, maps to `pending` for swidge and SDA, or `in_progress` for fiat. A transaction that exists but has no receipt yet is `pending`. Invalid identifiers, missing records such as an unknown id or hash, and failed requests are errors; a failed lookup is never `pending`.
 - **Honor fee caps.** Fee caps the interface defines, such as `swapMaxFee` or `bridgeMaxFee`, are optional for callers but not for modules. When a caller sets one and the costs exceed it, throw `MaximumFeeExceededError`. Document that the error is thrown only when a cap is set.
 
 ### Wallet modules
@@ -121,15 +122,15 @@ Then run each one from your module's root. If your agent has no slash commands, 
 **Package**
 
 - [ ] The name from `create-wdk-module` is unchanged and free on npm.
-- [ ] `npm run lint` passes, and the declarations in `types/` match the code.
+- [ ] `npm run lint` passes, and the declarations in `types/` match the code. `npm pack --dry-run` lists every file named in `main`, `types`, and `exports`.
 - [ ] Every direct dependency is used, and nothing needed at runtime sits in `devDependencies`.
 - [ ] The `npm pack` output installs in a new project with `@tetherto/wdk`, and `npm ls @tetherto/wdk-wallet` shows one version.
 
 **Behavior**
 
-- [ ] `npm test` passes with no `test.todo` left, at least one passing test per method, and a test for every error the package throws.
-- [ ] The main flow runs end to end through Core and a real WDK wallet package, with no mocks or sender stubs, on a fork at a known block, or on a local dev chain started from a fixed state (such as Bitcoin regtest). If neither works for your chain or provider, add a live run. The request lists the block height, or the network and transaction hash.
-- [ ] Live tests include at least one read or quote per supported network and one complete write per flow kind on at least one network. Any unavailable live coverage is listed as a known gap in the README, with the reason.
+- [ ] `npm test` passes with no `test.todo` left, at least one passing test for each public method the module defines or overrides, and a test for each `@throws` in `src/` that triggers it through a public method.
+- [ ] The main flow runs end to end through Core and a real WDK wallet package, with no mocks or sender stubs, on a fork at a known block, or on a local dev chain started from a fixed state (such as Bitcoin regtest). If your provider's API serves mainnet only, fork mainnet at the latest block, request a live quote for the forked account, and execute it on the fork. If none of these works, add an automated live run on a testnet, never mainnet; otherwise, an approved waiver goes in the README. The request lists the block height, or the network and transaction hash.
+- [ ] Live tests include at least one read or quote per supported network and one complete write per flow kind on at least one network or on a mainnet fork at the latest block. Any unavailable live coverage is listed as a known gap in the README, with the reason.
 - [ ] The same flow runs under Bare from the packed module: install the packed tarball in a scratch project and run the flow through the Bare entry with `bare <file>`. A test that only imports the entry doesn't count. Otherwise, an approved waiver is in the README.
 - [ ] If you hold extra state, disposal is tested through both the account and the manager.
 - [ ] `wdk-review-jsdocs`, `wdk-review-dts`, `wdk-review-errors`, and `wdk-review-tests` have run, with findings fixed or listed.
