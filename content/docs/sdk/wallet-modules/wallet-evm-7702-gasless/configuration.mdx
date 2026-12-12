@@ -180,7 +180,9 @@ const wallet = new WalletManagerEvm7702Gasless(seedPhrase, {
 })
 ```
 
-For wallet-built sends, signing, and approvals, the operation is rejected only when the estimated fee is greater than `transactionMaxFee`; a fee equal to the cap is allowed. `transfer()` keeps its stricter `transferMaxFee` rule and rejects a fee equal to the cap. Both caps are ignored in sponsored mode.
+When the builder generates a paymaster approval, it sets both the approval and the estimated fee to the quoted token cost plus 20%, rounded down in token base units. If the final operation’s estimated token cost at the quoted exchange rate exceeds that approval, the build throws `AbstractionKitError`. The buffered fee can differ from the fee ultimately charged.
+
+For wallet-built sends, signing, and approvals, a fee greater than `transactionMaxFee` rejects the operation. An equal fee is allowed. `transfer()` keeps its stricter `transferMaxFee` rule and rejects a fee equal to the cap. Sponsored operations skip both caps. For an undelegated EOA, the wallet may sign the delegation authorization during the build, before a cap rejects the UserOperation.
 
 <Callout type="warn">
 Passing an already-signed `UserOperationV8` to `sendTransaction()` bypasses `transactionMaxFee`. Its gas fields can yield a native-wei ceiling, but the module cannot reconstruct the token-denominated paymaster fee needed for comparison. Apply your fee policy before signing, and accept signed operations only from a trusted, reviewed source.
@@ -262,4 +264,4 @@ The JavaScript runtime also reads `parallel` and `nonceKey` from per-call overri
 
 Paymaster-token quotes enter the two-minute cache only when the EOA is already delegated to the configured contract. The key includes the transaction, sponsorship mode, paymaster token, expected paymaster address, and sponsorship policy ID. A matching operation rechecks the current EntryPoint nonce before reuse. Changing any keyed fee-mode field causes a fresh quote.
 
-For an owned EOA not delegated to the configured contract, `quoteSendTransaction()` uses an unsigned authorization tuple only for paymaster-token estimation; it does not sign or cache that operation. `signTransaction()` and `sendTransaction()` obtain a signed authorization when needed and build the operation with it. Read-only quotes cannot create an owner authorization and do not establish the complete undelegated owned-account cost. Sponsored quotes return `0n` without estimating an authorization.
+Writable and read-only accounts use an unsigned estimation tuple when making a token-paid quote for an EOA that is not delegated to the configured contract. Read-only quotes do not require a signer. Writable accounts do not cache these estimates for submission. `signTransaction()` and `sendTransaction()` build a new operation with a signed authorization when needed. Sponsored quotes return `0n` without estimating an authorization.

@@ -12,7 +12,7 @@ This guide covers how to [handle transaction errors](#handle-transaction-errors)
 Wrap transactions in `try/catch` blocks to handle common failure scenarios. Use [`account.sendTransaction()`](/sdk/wallet-modules/wallet-tron/api-reference#sendtransactiontx) with proper error handling:
 
 ```javascript title="Transaction Error Handling"
-import { DisposalError, MaximumFeeExceededError, ProviderRequiredError } from '@tetherto/wdk-wallet-tron'
+import { AssertionError, DisposalError, MaximumFeeExceededError, ProviderRequiredError } from '@tetherto/wdk-wallet-tron'
 
 try {
   const tx = {
@@ -29,6 +29,8 @@ try {
     console.error('The transaction fee exceeds transactionMaxFee')
   } else if (error instanceof ProviderRequiredError) {
     console.error('Configure a TRON RPC provider')
+  } else if (error instanceof AssertionError) {
+    console.error('Check the device clock and the latest block timestamp')
   } else if (error instanceof DisposalError) {
     console.error('The account or signer has been disposed')
   } else if (error.message === 'The transaction id does not match its raw data.') {
@@ -72,7 +74,7 @@ These calls can return after broadcast before solidification or contract executi
 
 ### Manage Fee Limits
 
-Set `transactionMaxFee` when creating the wallet to cap `sendTransaction()` and `signTransaction()` costs for native TRX transfers, smart-contract call descriptors, and pre-built TronWeb transactions. Set `transferMaxFee` separately for TRC20 `transfer()` costs. Native TRX quotes and results include `activationFee` when the recipient account must be activated.
+Set `transactionMaxFee` when creating the wallet to cap `sendTransaction()` and `signTransaction()` costs for native TRX transfers, smart-contract call descriptors, and pre-built TronWeb transactions. Set `transferMaxFee` separately for TRC20 `transfer()`. It covers full-price energy and estimated bandwidth before signing. Native TRX quotes and results include `activationFee` when the recipient account must be activated.
 
 For unsigned pre-built TronWeb transactions, WDK verifies that the `txID` matches the serialized raw data. The first contract must include an `owner_address` matching the wallet account; a missing or different owner is rejected before signing. Already-signed inputs use the direct-broadcast path and do not repeat these unsigned-input guards.
 

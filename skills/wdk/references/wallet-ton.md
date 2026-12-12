@@ -26,7 +26,7 @@
 
 ```bash
 npm install @tetherto/wdk-wallet-ton
-npm install @tetherto/wdk-wallet-ton-gasless  # for gasless variant
+npm install @tetherto/wdk-wallet-ton-gasless@1.0.0-beta.19  # for gasless variant
 ```
 
 ```javascript

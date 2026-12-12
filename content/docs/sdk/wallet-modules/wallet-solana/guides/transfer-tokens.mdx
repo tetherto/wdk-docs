@@ -5,11 +5,11 @@ docType: how-to
 schemaType: TechArticle
 ---
 
-This guide explains how to [transfer SPL tokens](#transfer-tokens), [estimate fees](#estimate-transfer-fees), [add a memo](#add-a-memo-optional), and [validate a transfer](#transfer-with-validation). These methods support the original SPL Token program; Token-2022 mints remain unsupported.
+This guide explains how to [transfer SPL tokens](#transfer-tokens), [estimate fees](#estimate-transfer-fees), [add a memo](#add-a-memo-optional), and [validate a transfer](#transfer-with-validation). The wallet detects the token program from the mint. Use the same methods for the original SPL Token program and supported Token-2022 mints.
 
 ## Transfer Tokens
 
-Use [`account.transfer()`](/sdk/wallet-modules/wallet-solana/api-reference#transferoptions) to send SPL tokens to a recipient address. If the recipient does not have a token account, one is created automatically.
+Use [`account.transfer()`](/sdk/wallet-modules/wallet-solana/api-reference#transferoptions) to send SPL tokens to a recipient address. The transaction creates the recipient’s associated token account when needed. The sender funds its rent deposit.
 
 ```javascript title="Transfer SPL Tokens"
 const transferResult = await account.transfer({
@@ -31,8 +31,14 @@ const transferQuote = await account.quoteTransfer({
   recipient: 'publicKey',
   amount: 1000000n
 })
-console.log('Transfer fee estimate:', transferQuote.fee, 'lamports')
+console.log('Network fee:', transferQuote.fee, 'lamports')
+console.log('Recipient account rent:', transferQuote.rent, 'lamports')
+console.log('Token transfer fee:', transferQuote.transferFee, 'token base units')
 ```
+
+A quote reports the network fee and any recipient account rent in lamports. For a Token-2022 mint with a transfer-fee extension, `transferFee` estimates the amount withheld from the transfer at the mint’s current epoch rate. The recipient receives less than the requested amount when that fee applies. `transferMaxFee` caps the network fee only.
+
+Transfers and quotes reject non-transferable mints, active transfer hooks, confidential-transfer mints, frozen recipient accounts, and mints that would create a frozen recipient account. See [transfer errors](/sdk/wallet-modules/wallet-solana/api-reference#transferoptions).
 
 ## Add a Memo (optional)
 
@@ -54,7 +60,7 @@ const result = await account.transfer(transferOptions, solanaOptions)
 console.log('Transfer hash:', result.hash)
 ```
 
-The memo must be a string; an empty string adds no memo instruction. Both calls throw `ValueError` for a non-string memo or a memo that makes the transaction exceed Solana's transaction-size limit. The limit applies to the complete transaction, so there is no fixed character allowance. The second argument applies to SPL transfers, not native SOL sends. This feature does not enable Token-2022 memo-transfer extensions.
+Use a non-empty string when the recipient’s Token-2022 account requires an inbound memo. The wallet puts the memo before the transfer instruction. An empty string adds no instruction. Both calls throw `ValueError` for a non-string memo or a memo that makes the complete transaction exceed Solana’s transaction-size limit.
 
 ## Transfer with Validation
 

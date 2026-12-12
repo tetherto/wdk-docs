@@ -6,7 +6,7 @@ schemaType: APIReference
 icon: Code
 ---
 
-This reference covers `@tetherto/wdk-wallet-evm@1.0.0-beta.27`.
+This reference covers `@tetherto/wdk-wallet-evm@1.0.0-beta.29`.
 
 ## Table of Contents
 
@@ -227,7 +227,7 @@ const result = await account.sendTransaction({
 ```
 
 #### `dispose()`
-Initiates cleanup of the seed-created default signer, then delegates to base-wallet beta.26. Cached accounts are disposed only when reading `account.keyPair?.privateKey` yields a truthy value. Derived external accounts without exposed private-key bytes are skipped; dispose them explicitly. A throwing key getter or disposal can interrupt later cleanup. App-supplied default and named signers remain app-owned.
+Initiates cleanup of the seed-created default signer, then delegates to base-wallet beta.28. Cached accounts are disposed only when reading `account.keyPair?.privateKey` yields a truthy value. Derived external accounts without exposed private-key bytes are skipped; dispose them explicitly. A throwing key getter or disposal can interrupt later cleanup. App-supplied default and named signers remain app-owned.
 
 **Example:**
 ```javascript
@@ -307,7 +307,7 @@ const signerAccount = new WalletAccountEvm(
 | `getTransaction(hash)` | Returns normalized finality and the native receipt | `Promise<TransactionReceipt & EvmTransactionDetails>` | `ProviderRequiredError`, `ValueError`, or `NoSuchElementError` |
 | `waitForTransaction(hash, options?)` | Waits for `confirmed` or `final`, or returns `dropped` | `Promise<TransactionReceipt & EvmTransactionDetails>` | `TimeoutError` |
 | `toReadOnlyAccount()` | Returns a read-only copy of the account | `Promise<WalletAccountReadOnlyEvm>` | - |
-| `signAuthorization(auth)` | Signs an ERC-7702 authorization tuple | `Promise<Authorization>` | `ProviderRequiredError` or `AssertionError`; `DisposalError` |
+| `signAuthorization(auth)` | Signs an EIP-7702 authorization tuple | `Promise<Authorization>` | `ProviderRequiredError` or `AssertionError`; `DisposalError` |
 | `delegate(delegateAddress)` | Delegates the EOA to a contract through an ERC-7702 type 4 transaction | `Promise<{hash: string, fee: bigint}>` | `ProviderRequiredError` or `AssertionError`; `DisposalError` |
 | `revokeDelegation()` | Revokes active ERC-7702 delegation by delegating to the zero address | `Promise<{hash: string, fee: bigint}>` | `ProviderRequiredError` or `AssertionError`; `DisposalError` |
 | `dispose()` | Initiates the account cleanup process | `void` | - |
@@ -476,7 +476,7 @@ Populates, signs, and sends an EVM transaction object, or broadcasts a signed ra
   - `chainId` (number | bigint, optional): Network chain ID
   - `authorizationList` (AuthorizationLike[], optional): ERC-7702 authorization list for type 4 transactions
 
-For an object request, the wallet simulates it, populates missing transaction fields, then checks the populated gas limit multiplied by its fee cap against `transactionMaxFee` before signing that same populated transaction.
+For an object request, the wallet simulates it, populates missing fields, then checks the populated gas limit multiplied by its fee cap against `transactionMaxFee` before signing that same transaction. If `nonce` is omitted, it calls `eth_getTransactionCount` with the `pending` block tag and bypasses the ethers read cache.
 
 For a signed raw transaction string, the wallet checks `transactionMaxFee` against the encoded gas limit multiplied by the encoded `maxFeePerGas` (or `gasPrice`), then passes the exact supplied hex to `eth_sendRawTransaction`. It still simulates the transaction but does not repopulate or re-sign it. This checks execution gas, not transferred value. Blob transactions are rejected. Review the decoded recipient, value, data, chain ID, nonce, gas limit, and all fee fields before submitting externally supplied bytes.
 
@@ -761,7 +761,7 @@ const balance = await readOnlyAccount.getBalance()
 ```
 
 #### `signAuthorization(auth)`
-Signs an ERC-7702 authorization tuple. The chain ID comes from `auth.chainId`, then a nonzero configured `chainId`, then the provider. A missing nonce uses the account's pending transaction count. A provider is needed only for missing values. A provider-reported chain ID of zero throws `AssertionError`; only an explicit `auth.chainId: 0` opts into an authorization valid across chains.
+Signs an EIP-7702 authorization tuple. The chain ID comes from `auth.chainId`, then a nonzero configured `chainId`, then the provider. A missing nonce uses a fresh RPC lookup of the account's pending transaction count. A provider is needed only for missing values. A provider-reported chain ID of zero throws `AssertionError`; only an explicit `auth.chainId: 0` opts into an authorization valid across chains.
 
 **Parameters:**
 - `auth` (AuthorizationRequest): ERC-7702 authorization request

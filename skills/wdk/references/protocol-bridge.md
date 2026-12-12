@@ -37,9 +37,11 @@ From `1.0.0-beta.9`, the constructor accepts shared `IWalletAccountReadOnly` and
 
 ERC-4337 helper bridging is available from Ethereum, Arbitrum, Plasma, and Polygon. Other supported EVM source chains require a standard account.
 
-Helper selection and batching use the bridge package's concrete ERC-4337 classes. Bridge beta.13 pins `@tetherto/wdk-wallet-evm-erc-4337` to beta.11. An account from a separate package copy or version, including beta.26, takes the non-batched standard path and skips the helper and per-call ERC-4337 configuration. Use the exact isolated pair below; do not override the bridge dependency or downgrade an application that needs beta.26.
+Helper selection and batching use the bridge package's concrete ERC-4337 classes. Bridge beta.14 pins `@tetherto/wdk-wallet-evm-erc-4337` to beta.11. An account from a separate package copy or version takes the standard path and skips the helper and per-call ERC-4337 configuration. Use the exact isolated pair below.
 
 ## Standard account quick reference
+
+Use the [allowance preparation helper](https://docs.wdk.tether.io/sdk/bridge-modules/bridge-usdt0-evm/guides/bridge-tokens#confirm-the-source-token-allowance) to confirm any required approval before quoting.
 
 ```javascript
 const evmAccount = new WalletAccountEvm(seedPhrase, "0'/0/0", {
@@ -60,13 +62,9 @@ const options = {
 }
 
 try {
-  const quote = await bridge.quoteBridge(options)
+  await approveBridgeAmount(evmAccount, options.token, options.oftContractAddress, options.amount)
 
-  await evmAccount.approve({
-    token: options.token,
-    spender: options.oftContractAddress,
-    amount: options.amount
-  })
+  const quote = await bridge.quoteBridge(options)
 
   const result = await bridge.bridge(options)
 } finally {
@@ -79,11 +77,11 @@ For a standard account, `fee` and `bridgeFee` are in source-chain native base un
 ## ERC-4337 quick reference
 
 ```bash
-npm install --save-exact @tetherto/wdk-protocol-bridge-usdt0-evm@1.0.0-beta.13 @tetherto/wdk-wallet-evm-erc-4337@1.0.0-beta.11
+npm install --save-exact @tetherto/wdk-protocol-bridge-usdt0-evm@1.0.0-beta.14 @tetherto/wdk-wallet-evm-erc-4337@1.0.0-beta.11
 npm ls @tetherto/wdk-wallet-evm-erc-4337 --all
 ```
 
-Proceed only when every listed copy is beta.11 and the bridge's entry is `deduped`. If a separate wallet copy is listed, keep that application on the standard account flow or isolate the beta.13/beta.11 pair in a separate package.
+Proceed only when every listed copy is beta.11 and the bridge's entry is `deduped`. If a separate wallet copy is listed, keep that application on the standard account flow or isolate the bridge beta.14 and wallet beta.11 pair in a separate package.
 
 ```javascript
 const bridge = new Usdt0ProtocolEvm(erc4337Account)
@@ -99,12 +97,13 @@ const result = await bridge.bridge(
   {
     paymasterToken: {
       address: process.env.PAYMASTER_TOKEN_ADDRESS
-    }
+    },
+    bridgeMaxTokenFee: maxHelperFeeInBaseUnits
   }
 )
 ```
 
-The returned hash identifies the single UserOperation containing the approval and helper bridge call.
+Supply `maxHelperFeeInBaseUnits` in the bridged token's base units. The returned hash identifies the single UserOperation containing the approval, helper bridge call, and final allowance revocation. A custom OFT must report the requested source token.
 
 ### ERC-4337 fee units
 
@@ -112,8 +111,11 @@ Starting in `1.0.0-beta.10`:
 
 - `bridgeFee` is in source-native base units.
 - `fee` is in source-native base units for native gas, paymaster-token base units for token-paid gas, or zero for sponsored gas.
-- `tokenFee` in bridge beta.13 is the helper’s surcharge in source-token base units, before the approval tolerance. Standard accounts report `0n`.
 - The protocol numerically adds `fee + bridgeFee` when enforcing `bridgeMaxFee`.
+
+From beta.13, `tokenFee` reports the quoted helper surcharge in source-token base units, before the approval tolerance. Standard accounts report `0n`.
+
+From beta.14, `bridgeMaxTokenFee` applies to the refreshed ERC-4337 helper quote during execution. It rejects a surcharge above the cap before submission. Equality passes. Quotes alone do not apply the cap.
 
 Native-gas and sponsored flows use compatible units. Token-paid gas mixes paymaster-token and source-native units, so the bridge cannot provide a meaningful single-currency `bridgeMaxFee` spending cap for that mode. A separate quote cannot bind a converted cap because `bridge()` requotes during execution. Equality with the cap is rejected.
 

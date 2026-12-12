@@ -14,6 +14,7 @@ icon: Code
 | [WalletAccountEvmErc4337](#walletaccountevmerc4337) | Individual ERC-4337 wallet account implementation. Extends `WalletAccountReadOnlyEvmErc4337` and implements `IWalletAccount`. | [Constructor](#constructor-1), [Methods](#methods-1), [Properties](#properties-1) |
 | [WalletAccountReadOnlyEvmErc4337](#walletaccountreadonlyevmerc4337) | Read-only ERC-4337 wallet account. Extends `WalletAccountReadOnly` from `@tetherto/wdk-wallet`. | [Constructor](#constructor-2), [Methods](#methods-2) |
 | [ConfigurationError](#configurationerror) | Error thrown for invalid or incomplete wallet configuration, including an unexpected token paymaster address returned by the RPC. | - |
+| [AbstractionKitError](#abstractionkiterror) | Error from the operation builder, including paymaster failures. | - |
 
 ## WalletManagerEvmErc4337
 
@@ -38,7 +39,7 @@ The manager builds one RPC client and shares it across derived accounts and thei
 
 **Parameters:**
 - `seedOrSigner` (string | Uint8Array | ISignerEvm): BIP-39 mnemonic, raw BIP-32 master seed (16–64 bytes), or an EVM signer that supports derivation
-- `config` (EvmErc4337WalletConfig): Configuration object with common fields and a gas payment mode
+- `config` (`EvmErc4337WalletConfig & EvmErc4337WalletManagerSafeOptions`): Common fields, a gas payment mode, and the optional [`safeAddresses` map](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#bind-an-existing-safe)
 
 **Common config fields (required for all modes):**
   - `chainId` (number): The blockchain's ID (e.g., 1 for Ethereum mainnet)
@@ -259,7 +260,7 @@ new WalletAccountEvmErc4337(signer, config)
 - `seed` (string | Uint8Array): BIP-39 mnemonic or raw BIP-32 master seed (16–64 bytes)
 - `path` (string, optional for seed-based accounts): BIP-44 path suffix, defaults to `0'/0/0`
 - `signer` (ISignerEvm): Signer for the Safe owner. Use the package’s `/signers` entry point for signer interfaces and implementations.
-- `config` (EvmErc4337WalletConfig): Configuration object (same as [WalletManagerEvmErc4337](#constructor))
+- `config` (`EvmErc4337WalletConfig & EvmErc4337SafeOptions`): Common fields, a gas payment mode, and optional `safeAddress`. A malformed `safeAddress` throws `ValueError`.
 
 **Example:**
 ```javascript
@@ -276,7 +277,7 @@ const account = new WalletAccountEvmErc4337(seedPhrase, "0'/0/0", {
 })
 ```
 
-The signer overload accepts `EvmErc4337WalletConfig & SignerOptions`. `WalletAccountEvmErc4337.fromPrivateKey(privateKey, config)` accepts a raw `Uint8Array` or hex string and creates an account-owned signer.
+The signer overload also accepts `SignerOptions`. `WalletAccountEvmErc4337.fromPrivateKey(privateKey, config)` accepts a raw `Uint8Array` or hex string and creates an account-owned signer. The writable constructor and `fromPrivateKey()` accept an optional `safeAddress`. See [Bind an Existing Safe](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#bind-an-existing-safe).
 
 ### Methods
 
@@ -311,9 +312,9 @@ The signer overload accepts `EvmErc4337WalletConfig & SignerOptions`. `WalletAcc
 
 `sign()` and `signTypedData()` need a working RPC provider to resolve the SafeMessage domain's chain ID through `eth_chainId`. Supplying `config.chainId` does not replace that lookup. A successful lookup is cached. A mismatch with `config.chainId` throws `ConfigurationError` before signing.
 
-Both methods require the custom signer's `signTypedData()` capability. Signing after account disposal throws `DisposalError`. A disposed supplied signer can propagate its own `DisposalError` while the account's `disposed` flag remains `false`. Other errors from the signer or provider propagate to the caller.
+Both methods require the custom signer's `signTypedData()` capability. Signing after account disposal throws `DisposalError`. A disposed supplied signer can propagate its own `DisposalError` while the account's `disposed` flag remains `false`. For a pinned Safe other than the signer's predicted Safe, these methods also check ownership and can throw `ConfigurationError`. Other signer or provider errors propagate.
 
-Before using these signatures in another application, check the [undeployed Safe limitations](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures).
+Both methods return an ERC-6492 wrapper while the Safe is undeployed. Before using these signatures in another application, check the [undeployed Safe signature format](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures).
 
 #### `predictSafeAddress(owner, config)` (static)
 
@@ -324,7 +325,7 @@ Inherits the [read-only address predictor](#predictsafeaddressowner-config-stati
 Always throws `UnsupportedOperationError` and returns `never`. A Safe address alone cannot create a signing account. Use the [read-only factory](#fromsafeaddresssafeaddress-config-static-1) instead. Its parameters are `safeAddress: string` and `config: Omit<EvmErc4337WalletConfig, 'transferMaxFee' | 'transactionMaxFee'>`.
 
 #### `getAddress()`
-Returns the Safe smart contract wallet address (not the underlying EOA address).
+Returns the pinned Safe address when `safeAddress` is set. Otherwise, it predicts the Safe address from the signer.
 
 **Returns:** `Promise\<string\>` - The Safe account's address
 
@@ -335,7 +336,7 @@ console.log('Safe account address:', address) // 0x... (Smart contract address)
 ```
 
 #### `sign(message)`
-Hashes the message and signs an EIP-712 SafeMessage scoped to this Safe address and chain ID. A custom signer must implement `signTypedData()` for this method.
+Hashes the message and signs an EIP-712 SafeMessage scoped to this Safe address and chain ID. It wraps the signature in ERC-6492 while the Safe is undeployed.
 
 **Parameters:**
 - `message` (string): The message to sign
@@ -352,7 +353,7 @@ console.log('Signature:', signature)
 ```
 
 #### `verify(message, signature)`
-For a deployed Safe, verification calls the Safe contract’s ERC-1271 `isValidSignature()`. For an undeployed Safe, it recovers the signer from the SafeMessage signature and compares it with the known owner. An undeployed account created with `fromSafeAddress()` has no owner and throws `UnsupportedOperationError`. Owner-based verification does not establish that a third-party contract can validate an [undeployed Safe signature](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures).
+Verification unwraps ERC-6492 signatures. It calls ERC-1271 `isValidSignature()` on a deployed Safe or checks the recovered signer against the known owner before deployment. An undeployed read-only account created from the Safe address alone throws `UnsupportedOperationError`. Owner-based verification does not establish that a third-party contract can validate an [undeployed Safe signature](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures).
 
 **Parameters:**
 - `message` (string): The original message
@@ -702,7 +703,7 @@ if (receipt) {
 ```
 
 #### `signTypedData(typedData)`
-Hashes the EIP-712 typed data and signs that hash as an EIP-712 SafeMessage scoped to this Safe address and chain ID. A custom signer must implement `signTypedData()`.
+Hashes the EIP-712 typed data and signs that hash as an EIP-712 SafeMessage scoped to this Safe address and chain ID. It wraps the signature in ERC-6492 while the Safe is undeployed.
 
 **Parameters:**
 - `typedData` (TypedData): The typed data object containing domain, types, primaryType, and message
@@ -738,7 +739,7 @@ console.log('Typed data signature:', signature)
 ```
 
 #### `verifyTypedData(typedData, signature)`
-Verifies the SafeMessage signature for the EIP-712 typed data hash. For a deployed Safe, verification calls the Safe contract’s ERC-1271 `isValidSignature()`. For an undeployed Safe, it recovers the signer from the SafeMessage signature and compares it with the known owner. An undeployed account created with `fromSafeAddress()` has no owner and throws `UnsupportedOperationError`. See the [undeployed Safe signature limitations](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures) before using the signature outside WDK.
+Verifies the SafeMessage signature for the EIP-712 typed data hash. Verification unwraps ERC-6492 signatures. It calls ERC-1271 `isValidSignature()` on a deployed Safe or checks the recovered signer against the known owner before deployment. An undeployed read-only account created from the Safe address alone throws `UnsupportedOperationError`. See the [undeployed Safe signature limitations](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures) before using the signature outside WDK.
 
 **Parameters:**
 - `typedData` (TypedData): The original typed data object
@@ -772,7 +773,7 @@ for (const [address, balance] of Object.entries(balances)) {
 ```
 
 #### `toReadOnlyAccount()`
-Creates a read-only copy with the same Safe address, configuration, and owner EOA address. It can verify SafeMessage signatures before or after deployment.
+Creates a read-only copy for the same Safe. The copy uses the owner address for a predicted Safe. For a pinned address other than that prediction, it uses the known-Safe factory and verifies signatures through the deployed Safe.
 
 **Returns:** `Promise\<WalletAccountReadOnlyEvmErc4337\>` - Read-only account instance
 
@@ -797,6 +798,7 @@ account.dispose()
 
 | Property | Type | Description |
 |----------|------|-------------|
+| `config` | `Readonly<Record<string, unknown>>` | Account configuration exposed by the getter. Treat it as read-only. |
 | `path` | `string \| null` | Signer derivation path when available |
 | `keyPair` | `KeyPair \| null` | Signer key pair when exposed. Treat its arrays as read-only and protect private key material. |
 | `disposed` | `boolean` | Whether this account's own disposal has completed. Disposing a caller-supplied signer separately leaves this flag `false`, while signer-dependent methods can throw the signer's `DisposalError`. |
@@ -900,7 +902,9 @@ console.log('Safe address:', await readOnlyAccount.getAddress())
 
 See [Read a Known Safe Address](/sdk/wallet-modules/wallet-evm-erc-4337/guides/manage-accounts#read-a-known-safe-address) for a complete setup example. The factory performs no network lookup: it does not confirm deployment, discover an owner, or check that the address is a Safe contract. Balance and allowance queries use this address directly, including before deployment.
 
-The owner is unknown. Verification uses the deployed Safe contract and throws `UnsupportedOperationError` if this Safe is undeployed. The account provides read operations only. A non-sponsored quote that builds a UserOperation throws `ConfigurationError` if the Safe is undeployed, because deployment requires the owner address. Sponsored quotes return `{ fee: 0n }` before checking deployment or chain identity; that result does not confirm sponsorship eligibility or transaction executability.
+The owner is unknown. Verification accepts wrapped or unwrapped SafeMessage signatures and uses the deployed Safe contract. It throws `UnsupportedOperationError` if this Safe is undeployed. The account provides read operations only. A non-sponsored quote that builds a UserOperation throws `ConfigurationError` if the Safe is undeployed, because deployment requires the owner address. Sponsored quotes return `{ fee: 0n }` before checking deployment or chain identity; that result does not confirm sponsorship eligibility or transaction executability.
+
+Both read-only and writable accounts expose their configuration through the `config` getter. Treat the returned configuration as read-only.
 
 ### Methods
 
@@ -921,6 +925,10 @@ The owner is unknown. Verification uses the deployed Safe contract and throws `U
 | `verifyTypedData(typedData, signature)` | Verifies a SafeMessage signature for typed data | `Promise\<boolean\>` | `UnsupportedOperationError` for an undeployed Safe with no known owner |
 | `getTokenBalances(tokenAddresses)` | Returns balances for multiple ERC20 tokens | `Promise\<Record\<string, bigint\>\>` | - |
 
+#### `unwrapErc6492Signature(signature)` (static)
+
+Returns the inner ERC-1271 signature from an ERC-6492 wrapper. An unwrapped signature is returned unchanged. A recognized wrapper with malformed encoding throws `ValueError`. This method returns a `string` without validating the signature or executing the embedded deployment call.
+
 #### `getAddress()`
 Returns the Safe smart contract wallet address.
 
@@ -933,7 +941,7 @@ console.log('Safe address:', address)
 ```
 
 #### `verify(message, signature)`
-For a deployed Safe, verification calls the Safe contract’s ERC-1271 `isValidSignature()`. For an undeployed Safe, it recovers the signer from the SafeMessage signature and compares it with the known owner. An undeployed account created with `fromSafeAddress()` has no owner and throws `UnsupportedOperationError`. Owner-based verification does not establish that a third-party contract can validate an [undeployed Safe signature](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures).
+Verification unwraps ERC-6492 signatures. It calls ERC-1271 `isValidSignature()` on a deployed Safe or checks the recovered signer against the known owner before deployment. An undeployed read-only account created from the Safe address alone throws `UnsupportedOperationError`. Owner-based verification does not establish that a third-party contract can validate an [undeployed Safe signature](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures).
 
 **Parameters:**
 - `message` (string): The original message
@@ -1104,7 +1112,7 @@ if (receipt) {
 ```
 
 #### `verifyTypedData(typedData, signature)`
-Verifies the SafeMessage signature for the EIP-712 typed data hash. For a deployed Safe, verification calls the Safe contract’s ERC-1271 `isValidSignature()`. For an undeployed Safe, it recovers the signer from the SafeMessage signature and compares it with the known owner. An undeployed account created with `fromSafeAddress()` has no owner and throws `UnsupportedOperationError`. See the [undeployed Safe signature limitations](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures) before using the signature outside WDK.
+Verifies the SafeMessage signature for the EIP-712 typed data hash. Verification unwraps ERC-6492 signatures. It calls ERC-1271 `isValidSignature()` on a deployed Safe or checks the recovered signer against the known owner before deployment. An undeployed read-only account created from the Safe address alone throws `UnsupportedOperationError`. See the [undeployed Safe signature limitations](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures) before using the signature outside WDK.
 
 **Parameters:**
 - `typedData` (TypedData): The original typed data object
@@ -1173,7 +1181,7 @@ The package re-exports these types.
 
 The provider union includes ethers `Provider`. Import that type from `ethers`; supplied ethers providers must support JSON-RPC `send(method, params)` for the module's adapter.
 
-The constructor's `chainId` is checked against the provider's first `eth_chainId` response when building a UserOperation or signing a SafeMessage. A mismatch throws `ConfigurationError`. A successful lookup is cached. Sponsored quotes and already-signed operation quote/send paths do not perform this check. See [chain validation](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#chain-id).
+The constructor's `chainId` is checked against the provider's first `eth_chainId` response when building a UserOperation or signing a SafeMessage. A mismatch throws `ConfigurationError`. A successful lookup is cached. Sponsored quotes and already-signed operation quote/send paths do not perform this chain check. The separate pinned-Safe ownership check still applies to submission. See [chain validation](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#chain-id).
 
 The configuration is a union type combining common fields with one of three gas payment modes:
 
@@ -1224,6 +1232,20 @@ type EvmErc4337WalletConfig = EvmErc4337WalletCommonConfig &
    EvmErc4337WalletSponsorshipPolicyConfig |
    EvmErc4337WalletNativeCoinsConfig);
 ```
+
+### Existing Safe Options
+
+```typescript
+interface EvmErc4337SafeOptions {
+  safeAddress?: string
+}
+
+interface EvmErc4337WalletManagerSafeOptions {
+  safeAddresses?: Record<string, string>
+}
+```
+
+The package exports both types. The manager resolves `safeAddresses` at account creation. Use `safeAddress` on a direct writable account. See [the account-key map and ownership check](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#bind-an-existing-safe).
 
 ### Config Override
 
@@ -1408,7 +1430,11 @@ class ConfigurationError extends ValueError {
 }
 ```
 
-`ConfigurationError` is part of the shared WDK error taxonomy and can also be caught as `ValueError`. For an account created with `fromSafeAddress()`, it also reports an undeployed Safe when a non-sponsored quote builds a UserOperation. It also reports a mismatch between the constructor's `chainId` and the provider during the first chain lookup, including SafeMessage signing.
+`ConfigurationError` is part of the shared WDK error taxonomy and can also be caught as `ValueError`. For an account created with `fromSafeAddress()`, it also reports an undeployed Safe when a non-sponsored quote builds a UserOperation. It also reports a provider chain mismatch on the first chain lookup or an existing Safe that fails the signer ownership check.
+
+### AbstractionKitError
+
+Import `AbstractionKitError` from `@tetherto/wdk-wallet-evm-erc-4337`. A token-paid quote or execution path that builds a UserOperation can throw it with code `PAYMASTER_ERROR` if the final token cost exceeds its generated approval. The approval is the quoted token cost plus a 20% buffer, rounded down in token base units. This builder check applies independently of the application's configured fee cap.
 
 ### FeeRates
 

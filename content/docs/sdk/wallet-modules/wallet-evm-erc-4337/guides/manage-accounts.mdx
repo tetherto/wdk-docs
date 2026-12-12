@@ -3,7 +3,7 @@ title: Manage Accounts
 description: Work with multiple smart accounts, custom derivation paths, and known Safe addresses.
 ---
 
-This guide explains how to [retrieve accounts by index](#retrieve-accounts-by-index), [use custom derivation paths](#retrieve-account-by-custom-derivation-path), and [read a known Safe address](#read-a-known-safe-address).
+This guide explains how to [retrieve accounts by index](#retrieve-accounts-by-index), [use custom derivation paths](#retrieve-account-by-custom-derivation-path), [bind a signer to an existing Safe](#bind-a-signer-to-an-existing-safe), and [read a known Safe address](#read-a-known-safe-address).
 
 ## Retrieve Accounts by Index
 
@@ -40,6 +40,24 @@ console.log(await externalAccount.getAddress())
 ```
 
 Here `externalSigner` is the signer supplied by your application. Its lifecycle remains your responsibility. To use a custom default signer, pass a derivable signer as the first argument to the manager constructor.
+
+## Bind a Signer to an Existing Safe
+
+If your signer owns an existing deployed Safe, pass its address as `safeAddress`. Use the [configuration](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#bind-an-existing-safe) for the Safe's chain and compatible ERC-4337 setup. The example expects an application-owned `ownerSigner`, the `existingSafeAddress`, and your existing `config`.
+
+```javascript title="Connect a signer to a deployed Safe"
+import { WalletAccountEvmErc4337 } from '@tetherto/wdk-wallet-evm-erc-4337'
+
+const account = new WalletAccountEvmErc4337(ownerSigner, {
+  ...config,
+  safeAddress: existingSafeAddress
+})
+console.log(await account.getAddress())
+```
+
+The constructor validates address syntax. Before signing or sending for a Safe other than the signer's predicted Safe, the account checks that the deployed Safe lists the signer as an owner. A missing deployment or an owner mismatch throws `ConfigurationError`. The ownership check alone cannot establish that the Safe's threshold or modules allow the operation. Confirm your Safe's setup before using it.
+
+Use the manager's [`safeAddresses` map](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#bind-an-existing-safe) to bind derived or registered accounts by key.
 
 ## Read a Known Safe Address
 

@@ -7,7 +7,7 @@ This guide describes [errors thrown by the bridge](#errors-from-the-bridge-proto
 
 ## Errors from the bridge protocol
 
-Both [`bridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#bridgeoptions-config) and [`quoteBridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#quotebridgeoptions-config) require a provider, valid route options, and a recipient accepted for the target ecosystem. Beta.11 rejects malformed and zero recipients, TRON's zero/burn address, and TON workchains other than `0`. Only execution rejects an account without a callable `sendTransaction()` method and enforces [`bridgeMaxFee`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#bridgeprotocolconfig). Read-only accounts can quote; a quote does not enforce the cap. For auto-resolved routes, the source and destination must differ. The [API reference](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#error-handling) lists representative `error.message` substrings.
+Both [`bridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#bridgeoptions-config) and [`quoteBridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#quotebridgeoptions-config) require a provider, valid route options, and a recipient accepted for the target ecosystem. Beta.11 rejects malformed and zero recipients, TRON's zero/burn address, and TON workchains other than `0`. Only execution rejects an account without a callable `sendTransaction()` method and enforces [`bridgeMaxFee`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#bridgeprotocolconfig). Only ERC-4337 helper execution applies [`bridgeMaxTokenFee`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#erc-4337-token-fee-cap). Read-only accounts can quote without applying either bridge cap. For auto-resolved routes, the source and destination must differ. The [API reference](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#error-handling) lists representative `error.message` substrings.
 
 ## Catch and branch on error messages
 
@@ -63,6 +63,11 @@ try {
 <Callout type="info">
 Prefer [`quoteBridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#quotebridgeoptions-config) before [`bridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#bridgeoptions-config) when you want to fail early on fee or route issues without broadcasting.
 </Callout>
+
+## ERC-4337 helper errors
+
+- `Exceeded maximum token fee for bridge operation.` means the freshly quoted helper surcharge was greater than `bridgeMaxTokenFee`. Review the cap and the quote in source-token base units before retrying.
+- An error stating that an OFT does not bridge the token means the custom OFT returned a different token address. Check both addresses on the source chain.
 
 ## Best practices
 

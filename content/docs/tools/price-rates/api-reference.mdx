@@ -10,7 +10,7 @@ icon: Code
 
 ### Class: `BitfinexPricingClient`
 
-Simple HTTP pricing client for Bitfinex Public REST API. In beta.6, all four pricing methods accept common ticker symbols case-insensitively and translate them into Bitfinex codes before making price requests. For example, use `USDT` for USD₮; the client translates it to `UST`.
+Simple HTTP pricing client for Bitfinex Public REST API. All four pricing methods accept common ticker symbols case-insensitively and translate them into Bitfinex codes before making price requests. For example, use `USDT` for USD₮; the client translates it to `UST`.
 
 #### Constructor
 
@@ -71,7 +71,9 @@ const data = await client.getMultiPriceData([
 
 ##### `getHistoricalPrice(from, to, opts?)`
 
-Supply `start` and `end` as Unix timestamps in milliseconds; both fields are required by `HistoricalPriceOptions`. Keep `start` within the trailing 365 days to avoid the client's range error. If the returned series exceeds 100 points, it is downscaled by powers of two until ≤ 100.
+Supply `start` and `end` as Unix timestamps in milliseconds. Both fields are required by `HistoricalPriceOptions`. Keep `start` within the trailing 365 days to avoid the client's range error.
+
+The client requests up to 100 pages. It stops early on an empty page or when the final row does not move the timestamp cursor backward. A result can cover only part of the requested window. If the collected series exceeds 100 points, the client keeps every second point until at most 100 remain.
 
 Request the last 24 hours:
 
@@ -84,7 +86,7 @@ const series = await client.getHistoricalPrice('BTC', 'USD', {
 })
 ```
 
-The concrete Bitfinex beta.6 implementation returns `{ price, ts }`, with `ts` in Unix milliseconds. Its inherited `HistoricalPriceResult` declaration still defines `{ price, timestamp }`. This is a declaration/runtime mismatch: `timestamp` is not the runtime field returned by this client. Validate or adapt the concrete result before using it through that declared type; `PricingProvider` forwards the client's historical result without renaming fields.
+The Bitfinex implementation returns `{ price, ts }`, with `ts` in Unix milliseconds. Its inherited `HistoricalPriceResult` declaration defines `{ price, timestamp }`. Adapt the runtime result before using it through that declared type. `PricingProvider` forwards the client's historical result without renaming fields.
 
 ## Package: `@tetherto/wdk-pricing-provider`
 
@@ -110,7 +112,7 @@ new PricingProvider({
 
 Pass `{ forceRefresh: true }` in `options` to skip the cache for that call. Historical prices are delegated to the client without caching.
 
-The table shows the declarations from `@tetherto/wdk-pricing-provider@1.0.0-beta.10`. At runtime, current-price and price-data methods can forward and cache `null` from a client, including individual `null` entries in batch results. Handle unavailable values even though the wrapper's declared return types do not include `null`.
+The table shows the declarations from `@tetherto/wdk-pricing-provider@1.0.0-beta.11`. At runtime, current-price and price-data methods can forward and cache `null` from a client, including individual `null` entries in batch results. Handle unavailable values even though the wrapper's declared return types do not include `null`.
 
 | Method | Description | Returns (declared) |
 |--------|-------------|---------|
