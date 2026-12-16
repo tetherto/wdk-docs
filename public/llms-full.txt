@@ -6683,7 +6683,7 @@ type Erc4337BridgeConfig = Erc4337QuoteConfig &
 
 ### Fee units and `bridgeMaxFee`
 
-Both methods report `tokenFee` separately from the account fee and LayerZero fee. The helper computes it as its quoted total source token amount minus the bridged amount, before the approval tolerance. The single-transaction path reports `0n`. `bridgeMaxFee` checks the implementation’s `fee + bridgeFee` value.
+On the ERC-4337 path, `tokenFee` is the helper’s quoted total in source tokens minus the bridged amount, before the approval tolerance. The surcharge covers the LayerZero fee, which `quoteBridge()` and `bridge()` also report in native units as `bridgeFee`. The account fee is separate. The single-transaction path returns `tokenFee: 0n`. `bridgeMaxFee` checks the implementation’s `fee + bridgeFee` value.
 
 | Account flow | `fee` | `bridgeFee` |
 |---|---|---|
@@ -7084,7 +7084,7 @@ try {
 
 For an ERC-4337 helper route, set `bridgeMaxTokenFee` in the protocol constructor or override it in the second argument of `bridge()`. Use an integer or bigint in the bridged source token's base units. The bridge rejects when the new helper quote's `tokenFee` exceeds the cap. Equality is allowed and a cap of `0n` allows only a zero surcharge.
 
-The cap checks the quoted helper surcharge before submission. It excludes the paymaster fee, LayerZero fee, and approval tolerance. `quoteBridge()` reports the surcharge without enforcing the cap. See [Bridge with ERC-4337](/sdk/bridge-modules/bridge-usdt0-evm/guides/bridge-with-4337) for the exact compatible account version and execution example.
+The cap checks the quoted helper surcharge before submission. The surcharge includes the LayerZero fee, which the helper pays and charges in the bridged token. It excludes the paymaster fee and the approval tolerance. `quoteBridge()` reports the surcharge without enforcing the cap. See [Bridge with ERC-4337](/sdk/bridge-modules/bridge-usdt0-evm/guides/bridge-with-4337) for the exact compatible account version and execution example.
 
 ### Provider
 
@@ -7655,7 +7655,7 @@ const bridgeProtocol = new Usdt0ProtocolEvm(account)
 
 Pass paymaster options and an optional `bridgeMaxTokenFee` as the second argument to [`bridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#bridgeoptions-config). The protocol approves the source token for the helper, runs the helper call, then revokes the allowance in one UserOperation. On Ethereum mainnet, the USD₮ route first resets an existing nonzero allowance if the approval amount is positive. Quotes estimate the same ordered batch.
 
-Choose the token fee cap in the bridged token's base units. The bridge prepares a new quote during execution and rejects before submission if the helper surcharge exceeds your cap. Equality is accepted. The cap excludes account and LayerZero fees. `quoteBridge()` returns `tokenFee` for review without applying the execution cap.
+Choose the token fee cap in the bridged token's base units. The bridge prepares a new quote during execution and rejects before submission if the helper surcharge exceeds your cap. Equality is accepted. The helper pays the LayerZero fee and recovers it through the token surcharge. The cap excludes account gas fees and the approval tolerance. `quoteBridge()` returns `tokenFee` for review without applying the execution cap.
 
 <Callout type="warn">
 `bridgeFee` for this helper flow is in source-native base units. Native-gas and sponsored flows use compatible units. Token-paid gas still returns the account `fee` in paymaster-token units, so `fee + bridgeFee` is not one currency and the bridge cannot provide a meaningful single-currency `bridgeMaxFee` spending cap for that mode. `bridge()` requotes during execution, so a separate quote cannot bind a converted cap to the submitted operation.
@@ -15293,11 +15293,11 @@ const policies = new WdkPolicies({
 
 ## Dispose Policies
 
-Stop accepting new calls and wait for in-flight operations before closing a wallet session. An evaluation that already started can finish under the earlier policies.
+Stop accepting new calls and wait for in-flight operations before closing a wallet session. An evaluation already in progress can finish under the earlier policies and still call the wallet if they allow it. Conditions run one after another, so the wait can span several `conditionTimeoutMs` intervals.
 
 Call [`wdk.dispose()`](/sdk/core-module/api-reference#disposeblockchains) for the wallet managers and `policies.dispose()` for the plugin. Pass the same wallet identifier array to both methods for a partial shutdown. A partial policy disposal removes those wallet bindings and leaves unrestricted project policies registered. A full disposal clears the policy registry.
 
-Policy disposal leaves the registered middleware in Core. Release previously returned proxy references after teardown. For a new session, create a new WDK instance and plugin.
+Policy disposal leaves the registered middleware in Core. Previously returned proxies apply the remaining policies to new calls. After full disposal, they block new governed calls with `NO_APPLICABLE_RULE`. Release those references after teardown. For a new session, create a new WDK instance and plugin.
 
 ## Bound Transaction Fees
 
@@ -33118,7 +33118,7 @@ const wallet = new WalletManagerEvm7702Gasless(seedPhrase, {
 
 When the builder generates a paymaster approval, it sets both the approval and the estimated fee to the quoted token cost plus 20%, rounded down in token base units. If the final operation’s estimated token cost at the quoted exchange rate exceeds that approval, the build throws `AbstractionKitError`. The buffered fee can differ from the fee ultimately charged.
 
-For wallet-built sends, signing, and approvals, a fee greater than `transactionMaxFee` rejects the operation. An equal fee is allowed. `transfer()` keeps its stricter `transferMaxFee` rule and rejects a fee equal to the cap. Sponsored operations skip both caps. For an undelegated EOA, the wallet may sign the delegation authorization during the build, before a cap rejects the UserOperation.
+For wallet-built sends, signing, and approvals, a fee greater than `transactionMaxFee` rejects the operation. An equal fee is allowed. `transfer()` keeps its stricter `transferMaxFee` rule and rejects a fee equal to the cap. Sponsored operations skip both caps. If the EOA is not yet delegated to the configured contract, the wallet signs the delegation authorization before building the UserOperation. A fee cap can still reject the operation after that authorization is signed.
 
 <Callout type="warn">
 Passing an already-signed `UserOperationV8` to `sendTransaction()` bypasses `transactionMaxFee`. Its gas fields can yield a native-wei ceiling, but the module cannot reconstruct the token-denominated paymaster fee needed for comparison. Apply your fee policy before signing, and accept signed operations only from a trusted, reviewed source.
