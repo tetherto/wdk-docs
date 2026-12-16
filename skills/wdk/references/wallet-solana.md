@@ -27,7 +27,7 @@ import WalletManagerSolana from '@tetherto/wdk-wallet-solana'
 - **Derivation**: BIP-44 (`m/44'/501'/{index}'/0'`)
 - **Key type**: Ed25519
 - **Fee unit**: lamports (1 SOL = 1,000,000,000 lamports)
-- **Token standard**: SPL tokens via `transfer()`
+- **Token standards**: SPL Token and supported Token-2022 mints via `transfer()`. Quotes break down network fees, recipient account rent, and any token transfer fee.
 - In beta.16, standard SPL `transfer(options, { memo })` and `quoteTransfer(options, { memo })` accept an optional memo string. Use the same memo when quoting and sending. This does not add a native-SOL memo option or memo support to the separate gasless wrapper.
 - Beta.16 accepts constructed RPC clients as well as URL strings and mixed provider arrays. Manager accounts and read-only conversions share the initialized provider.
 - **Rent-exempt minimum**: ~890,880 lamports for new accounts
@@ -40,11 +40,11 @@ import WalletManagerSolana from '@tetherto/wdk-wallet-solana'
 
 ## Configuration
 
-### Gasless Beta.6
+### Solana Gasless
 
-`@tetherto/wdk-wallet-solana-gasless@1.0.0-beta.6` accepts RPC URLs, existing `SolanaRpc` clients, or mixed provider lists. Its `paymasterUrl` accepts a URL, `KoraClientOptions`, an existing `KoraClient`, or a mixed list. The manager shares these initialized clients with its derived accounts and their read-only conversions; existing clients retain their settings. An empty paymaster list can fail during manager construction. See https://docs.wdk.tether.io/sdk/wallet-modules/wallet-solana-gasless/configuration.
+`@tetherto/wdk-wallet-solana-gasless@1.0.0-beta.10` accepts RPC URLs, existing `SolanaRpc` clients, or mixed provider lists. Its `paymasterUrl` accepts a URL, `KoraClientOptions`, an existing `KoraClient`, or a mixed list. The manager shares these initialized clients with its derived accounts and their read-only conversions; existing clients retain their settings. An empty paymaster list can fail during manager construction. See https://docs.wdk.tether.io/sdk/wallet-modules/wallet-solana-gasless/configuration.
 
-This release does not forward the standard Solana module's SPL memo option. Preserve signed-fee payment-token checks and configured fee caps; a later quote can differ from an earlier preview.
+Use a Solana signer with the capabilities required for the operation. Gasless token transfers use the classic SPL Token program. The gasless wrapper does not forward the SPL memo option. `paymentBufferBps` can pad unsigned Kora payments within the applicable fee cap. Signed transactions retain the embedded payment and must use the same payment token when quoted or submitted.
 
 ### Standard Solana
 

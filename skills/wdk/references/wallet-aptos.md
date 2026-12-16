@@ -14,7 +14,7 @@
 ## Package
 
 ```bash
-npm install @tetherto/wdk-wallet-aptos@1.0.0-beta.7
+npm install @tetherto/wdk-wallet-aptos@1.0.0-beta.8
 ```
 
 ```javascript

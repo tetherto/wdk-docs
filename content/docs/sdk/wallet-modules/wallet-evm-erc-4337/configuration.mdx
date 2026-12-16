@@ -33,7 +33,7 @@ const wallet = new WalletManagerEvmErc4337(seedPhrase, config)
 
 ## Account Configuration
 
-The writable account uses `EvmErc4337WalletConfig`. The read-only constructor and [`fromSafeAddress()`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#fromsafeaddresssafeaddress-config-static-1) use `Omit<EvmErc4337WalletConfig, 'transferMaxFee' | 'transactionMaxFee'>`, with the same network, provider, bundler, Safe modules and gas-payment settings. Use the constructor with an owner EOA address; use the factory with a known Safe address.
+The writable account uses `EvmErc4337WalletConfig` and accepts the optional `safeAddress` from `EvmErc4337SafeOptions`. The wallet manager accepts the optional `safeAddresses` map. The read-only constructor and [`fromSafeAddress()`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#fromsafeaddresssafeaddress-config-static-1) use `Omit<EvmErc4337WalletConfig, 'transferMaxFee' | 'transactionMaxFee'>`, with the same network, provider, bundler, Safe modules and gas-payment settings. Use the constructor with an owner EOA address; use the factory with a known Safe address.
 
 ```javascript
 import { WalletAccountEvmErc4337, WalletAccountReadOnlyEvmErc4337 } from '@tetherto/wdk-wallet-evm-erc-4337'
@@ -64,6 +64,18 @@ const readOnlyAccount = new WalletAccountReadOnlyEvmErc4337(
 ```
 
 The read-only example uses a test owner to derive a counterfactual Safe; it does not deploy or fund that account. For an address your application already knows, follow [Read a Known Safe Address](/sdk/wallet-modules/wallet-evm-erc-4337/guides/manage-accounts#read-a-known-safe-address). The factory validates address syntax, the supported Safe modules version, and a nonempty provider list without verifying deployment or ownership.
+
+## Bind an Existing Safe
+
+Pass `safeAddress` to a writable account constructor or `fromPrivateKey()`. For a wallet manager, set `safeAddresses` to a map from account keys to Safe addresses.
+
+| Manager account key | Account retrieval |
+| --- | --- |
+| `0'/0/0` | `getAccount(0)` with the default signer |
+| `external:0'/0/0` | `getAccount(0, { signerName: 'external' })` with a named derivable signer |
+| `external` | `getAccount('external')` using the registered signer directly |
+
+A pinned Safe other than the signer's predicted Safe must already be deployed, configured to operate with this module, and list the signer as an owner. The account checks ownership before its first signing or sending operation and caches success. Reading the configured address or quoting fees does not perform that ownership check. See [Bind a Signer to an Existing Safe](/sdk/wallet-modules/wallet-evm-erc-4337/guides/manage-accounts#bind-a-signer-to-an-existing-safe).
 
 ## Configuration Options
 
@@ -230,7 +242,9 @@ const config = {
 
 When building a token-paymaster UserOperation, the module requires the final paymaster returned by the RPC to match the configured `paymasterAddress` (case-insensitive). It also checks that the spender used in the generated ERC-20 approval matches the final paymaster. A missing or different final paymaster fails these checks with `ConfigurationError`.
 
-Treat a mismatch as an invalid paymaster URL and address pairing. Confirm the expected contract with your paymaster provider before changing `paymasterAddress`; do not automatically trust the address returned by the RPC.
+When the builder generates an ERC-20 approval, that approval equals the quoted token cost plus 20%, rounded down in token base units. The wallet uses the same buffered amount for quotes and fee caps on those operations. If the final operation’s estimated token cost at the quoted exchange rate exceeds that approval, the build throws `AbstractionKitError`. The buffered fee can differ from the fee ultimately charged.
+
+Treat an address mismatch as an invalid paymaster URL and address pairing. Confirm the expected contract with your paymaster provider before changing `paymasterAddress`; do not automatically trust the address returned by the RPC.
 
 The default-lane quote cache keys on the transaction, fee mode, `paymasterUrl`, `paymasterHeaders`, paymaster token address, expected paymaster address, and `sponsorshipPolicyId`. A change to any of these values requires a fresh build. A reusable quote can skip a paymaster request for up to two minutes.
 

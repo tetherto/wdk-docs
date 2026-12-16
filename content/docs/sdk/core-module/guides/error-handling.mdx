@@ -109,11 +109,11 @@ The protocols subpath also exports `AccountRequiredError` and `ReadOnlyAccountRe
 
 ## Memory Management
 
-For security, clear wallet state from memory when a session is complete. The WDK provides [`dispose()`](/sdk/core-module/api-reference) for this purpose.
+Call [`dispose()`](/sdk/core-module/api-reference#disposeblockchains) when a session ends to run each selected wallet manager’s cleanup and unregister it. Your application handles any secret material it owns.
 
 ### Seed Lifecycle
 
-WDK does not own the seed you pass to `new WDK(seed)`. The seed comes from your app, so your app is responsible for storing it, decrypting it, and clearing it when it is no longer needed.
+WDK retains the seed you pass to `new WDK(seed)`, including after `dispose()`. Your application stores, decrypts, and clears its own seed. Release the WDK instance when you finish using it.
 
 Signer cleanup depends on the concrete wallet release. Distinguish a default signer created from a seed and derived account signers from signers your app supplies. Check the installed wallet's behavior before sharing a signer: the base interfaces do not guarantee that disposal preserves supplied signers. Coordinate application-owned signer cleanup after final use, accounting for any cleanup the wallet already performs; see [disposal and signer ownership](/sdk/core-module/api-reference#disposal-and-signer-ownership).
 
@@ -151,8 +151,11 @@ async function runWalletSession(
     const address = await account.getAddress()
     return address
   } finally {
-    wdk?.dispose()
-    seedBytes?.fill(0)
+    try {
+      wdk?.dispose()
+    } finally {
+      seedBytes?.fill(0)
+    }
   }
 }
 ```
