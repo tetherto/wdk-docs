@@ -312,7 +312,7 @@ The signer overload also accepts `SignerOptions`. `WalletAccountEvmErc4337.fromP
 
 `sign()` and `signTypedData()` need a working RPC provider to resolve the SafeMessage domain's chain ID through `eth_chainId`. Supplying `config.chainId` does not replace that lookup. A successful lookup is cached. A mismatch with `config.chainId` throws `ConfigurationError` before signing.
 
-Both methods require the custom signer's `signTypedData()` capability. Signing after account disposal throws `DisposalError`. A disposed supplied signer can propagate its own `DisposalError` while the account's `disposed` flag remains `false`. For a pinned Safe other than the signer's predicted Safe, these methods also check ownership and can throw `ConfigurationError`. Other signer or provider errors propagate.
+Both methods require the custom signer's `signTypedData()` capability. Signing after account disposal throws `DisposalError`. A disposed supplied signer can propagate its own `DisposalError` while the account's `disposed` flag remains `false`. For a pinned Safe other than the signer's predicted Safe, the account checks ownership and can throw `ConfigurationError`. It caches a successful check for the lifetime of the account. Other signer or provider errors propagate.
 
 Both methods return an ERC-6492 wrapper while the Safe is undeployed. Before using these signatures in another application, check the [undeployed Safe signature format](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures).
 
@@ -773,7 +773,7 @@ for (const [address, balance] of Object.entries(balances)) {
 ```
 
 #### `toReadOnlyAccount()`
-Creates a read-only copy for the same Safe. The copy uses the owner address for a predicted Safe. For a pinned address other than that prediction, it uses the known-Safe factory and verifies signatures through the deployed Safe.
+Creates a read-only copy for the same Safe. For a pinned address that differs from the signer's predicted Safe address, this method calls [`WalletAccountReadOnlyEvmErc4337.fromSafeAddress()`](#fromsafeaddresssafeaddress-config-static-1) with the pinned address. The copy verifies signatures through the deployed Safe. Otherwise, the method creates the copy from the owner's address.
 
 **Returns:** `Promise\<WalletAccountReadOnlyEvmErc4337\>` - Read-only account instance
 
@@ -804,7 +804,7 @@ account.dispose()
 | `disposed` | `boolean` | Whether this account's own disposal has completed. Disposing a caller-supplied signer separately leaves this flag `false`, while signer-dependent methods can throw the signer's `DisposalError`. |
 
 ## WalletAccountReadOnlyEvmErc4337
-Represents a read-only ERC-4337 wallet account that can query balances and allowances but cannot sign or send transactions. Choose the owner-based constructor to predict a Safe address, or the [known-Safe factory](#fromsafeaddresssafeaddress-config-static-1) to use a supplied Safe address directly. Non-sponsored fee estimates for a known-Safe account require deployment.
+Represents a read-only ERC-4337 wallet account that can query balances and allowances but cannot sign or send transactions. Choose the owner-based constructor to predict a Safe address, or [`fromSafeAddress()`](#fromsafeaddresssafeaddress-config-static-1) to use a supplied Safe address directly. Non-sponsored fee estimates for a known-Safe account require deployment.
 
 ### Constants
 
@@ -927,7 +927,7 @@ Both read-only and writable accounts expose their configuration through the `con
 
 #### `unwrapErc6492Signature(signature)` (static)
 
-Returns the inner ERC-1271 signature from an ERC-6492 wrapper. An unwrapped signature is returned unchanged. A recognized wrapper with malformed encoding throws `ValueError`. This method returns a `string` without validating the signature or executing the embedded deployment call.
+Returns the inner ERC-1271 signature from an ERC-6492 wrapper. An unwrapped signature is returned unchanged. If this helper throws `ValueError` for a malformed wrapper, `verify()` and `verifyTypedData()` catch the error and return `false`. This method returns a `string` without validating the signature or executing the embedded deployment call.
 
 #### `getAddress()`
 Returns the Safe smart contract wallet address.

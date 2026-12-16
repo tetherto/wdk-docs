@@ -35530,7 +35530,7 @@ The signer overload also accepts `SignerOptions`. `WalletAccountEvmErc4337.fromP
 
 `sign()` and `signTypedData()` need a working RPC provider to resolve the SafeMessage domain's chain ID through `eth_chainId`. Supplying `config.chainId` does not replace that lookup. A successful lookup is cached. A mismatch with `config.chainId` throws `ConfigurationError` before signing.
 
-Both methods require the custom signer's `signTypedData()` capability. Signing after account disposal throws `DisposalError`. A disposed supplied signer can propagate its own `DisposalError` while the account's `disposed` flag remains `false`. For a pinned Safe other than the signer's predicted Safe, these methods also check ownership and can throw `ConfigurationError`. Other signer or provider errors propagate.
+Both methods require the custom signer's `signTypedData()` capability. Signing after account disposal throws `DisposalError`. A disposed supplied signer can propagate its own `DisposalError` while the account's `disposed` flag remains `false`. For a pinned Safe other than the signer's predicted Safe, the account checks ownership and can throw `ConfigurationError`. It caches a successful check for the lifetime of the account. Other signer or provider errors propagate.
 
 Both methods return an ERC-6492 wrapper while the Safe is undeployed. Before using these signatures in another application, check the [undeployed Safe signature format](/sdk/wallet-modules/wallet-evm-erc-4337/guides/sign-verify-messages#undeployed-safe-signatures).
 
@@ -35991,7 +35991,7 @@ for (const [address, balance] of Object.entries(balances)) {
 ```
 
 #### `toReadOnlyAccount()`
-Creates a read-only copy for the same Safe. The copy uses the owner address for a predicted Safe. For a pinned address other than that prediction, it uses the known-Safe factory and verifies signatures through the deployed Safe.
+Creates a read-only copy for the same Safe. For a pinned address that differs from the signer's predicted Safe address, this method calls [`WalletAccountReadOnlyEvmErc4337.fromSafeAddress()`](#fromsafeaddresssafeaddress-config-static-1) with the pinned address. The copy verifies signatures through the deployed Safe. Otherwise, the method creates the copy from the owner's address.
 
 **Returns:** `Promise\<WalletAccountReadOnlyEvmErc4337\>` - Read-only account instance
 
@@ -36022,7 +36022,7 @@ account.dispose()
 | `disposed` | `boolean` | Whether this account's own disposal has completed. Disposing a caller-supplied signer separately leaves this flag `false`, while signer-dependent methods can throw the signer's `DisposalError`. |
 
 ## WalletAccountReadOnlyEvmErc4337
-Represents a read-only ERC-4337 wallet account that can query balances and allowances but cannot sign or send transactions. Choose the owner-based constructor to predict a Safe address, or the [known-Safe factory](#fromsafeaddresssafeaddress-config-static-1) to use a supplied Safe address directly. Non-sponsored fee estimates for a known-Safe account require deployment.
+Represents a read-only ERC-4337 wallet account that can query balances and allowances but cannot sign or send transactions. Choose the owner-based constructor to predict a Safe address, or [`fromSafeAddress()`](#fromsafeaddresssafeaddress-config-static-1) to use a supplied Safe address directly. Non-sponsored fee estimates for a known-Safe account require deployment.
 
 ### Constants
 
@@ -36145,7 +36145,7 @@ Both read-only and writable accounts expose their configuration through the `con
 
 #### `unwrapErc6492Signature(signature)` (static)
 
-Returns the inner ERC-1271 signature from an ERC-6492 wrapper. An unwrapped signature is returned unchanged. A recognized wrapper with malformed encoding throws `ValueError`. This method returns a `string` without validating the signature or executing the embedded deployment call.
+Returns the inner ERC-1271 signature from an ERC-6492 wrapper. An unwrapped signature is returned unchanged. If this helper throws `ValueError` for a malformed wrapper, `verify()` and `verifyTypedData()` catch the error and return `false`. This method returns a `string` without validating the signature or executing the embedded deployment call.
 
 #### `getAddress()`
 Returns the Safe smart contract wallet address.
@@ -37853,7 +37853,9 @@ const account = new WalletAccountEvmErc4337(ownerSigner, {
 console.log(await account.getAddress())
 ```
 
-The constructor validates address syntax. Before signing or sending for a Safe other than the signer's predicted Safe, the account checks that the deployed Safe lists the signer as an owner. A missing deployment or an owner mismatch throws `ConfigurationError`. The ownership check alone cannot establish that the Safe's threshold or modules allow the operation. Confirm your Safe's setup before using it.
+The constructor validates address syntax. Before the first signature or send for a Safe other than the signer's predicted Safe, the account checks that the deployed Safe lists the signer as an owner. A missing deployment or an owner mismatch throws `ConfigurationError`.
+
+The account caches a successful ownership check for its lifetime. If the signer later loses ownership, the same account skips this check on subsequent calls. The ownership check alone cannot establish that the Safe's threshold or modules allow the operation. Confirm your Safe's setup before using it.
 
 Use the manager's [`safeAddresses` map](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#bind-an-existing-safe) to bind derived or registered accounts by key.
 
@@ -38116,6 +38118,8 @@ console.log('Signature valid:', isValid)
 ```
 
 WDK accepts both the SafeMessage signature and its ERC-6492 wrapper. It extracts the inner signature, then calls the deployed Safe's ERC-1271 `isValidSignature()`. Before deployment, an owner-backed Safe account instead checks that the inner signature recovers its known owner. A read-only account made from the Safe address alone throws `UnsupportedOperationError` if the Safe is undeployed. The deployment check requires an RPC provider.
+
+If `unwrapErc6492Signature()` throws `ValueError` for a malformed ERC-6492 wrapper, `verify()` returns `false`.
 
 ### Undeployed Safe Signatures
 
@@ -38641,8 +38645,8 @@ const signerAccount = new WalletAccountEvm(
 | `waitForTransaction(hash, options?)` | Waits for `confirmed` or `final`, or returns `dropped` | `Promise<TransactionReceipt & EvmTransactionDetails>` | `TimeoutError` |
 | `toReadOnlyAccount()` | Returns a read-only copy of the account | `Promise<WalletAccountReadOnlyEvm>` | - |
 | `signAuthorization(auth)` | Signs an EIP-7702 authorization tuple | `Promise<Authorization>` | `ProviderRequiredError` or `AssertionError`; `DisposalError` |
-| `delegate(delegateAddress)` | Delegates the EOA to a contract through an ERC-7702 type 4 transaction | `Promise<{hash: string, fee: bigint}>` | `ProviderRequiredError` or `AssertionError`; `DisposalError` |
-| `revokeDelegation()` | Revokes active ERC-7702 delegation by delegating to the zero address | `Promise<{hash: string, fee: bigint}>` | `ProviderRequiredError` or `AssertionError`; `DisposalError` |
+| `delegate(delegateAddress)` | Delegates the EOA to a contract through an EIP-7702 type 4 transaction | `Promise<{hash: string, fee: bigint}>` | `ProviderRequiredError` or `AssertionError`; `DisposalError` |
+| `revokeDelegation()` | Revokes active EIP-7702 delegation by delegating to the zero address | `Promise<{hash: string, fee: bigint}>` | `ProviderRequiredError` or `AssertionError`; `DisposalError` |
 | `dispose()` | Initiates the account cleanup process | `void` | - |
 
 #### `fromPrivateKey(privateKey, config?)` (static)
@@ -38740,10 +38744,10 @@ Signs an EVM transaction and returns the signed raw transaction as a hex string.
   - `gasPrice` (number | bigint, optional): Legacy gas price in wei
   - `maxFeePerGas` (number | bigint, optional): EIP-1559 max fee per gas in wei
   - `maxPriorityFeePerGas` (number | bigint, optional): EIP-1559 max priority fee per gas in wei
-  - `type` (number, optional): Transaction type, such as `4` for ERC-7702
+  - `type` (number, optional): Transaction type, such as `4` for EIP-7702
   - `nonce` (number, optional): Transaction nonce
   - `chainId` (number | bigint, optional): Network chain ID
-  - `authorizationList` (AuthorizationLike[], optional): ERC-7702 authorization list for type 4 transactions
+  - `authorizationList` (AuthorizationLike[], optional): EIP-7702 authorization list for type 4 transactions
 
 **Returns:** `Promise<string>` - Signed raw transaction hex string
 
@@ -38804,10 +38808,10 @@ Populates, signs, and sends an EVM transaction object, or broadcasts a signed ra
   - `gasPrice` (number | bigint, optional): Legacy gas price in wei
   - `maxFeePerGas` (number | bigint, optional): EIP-1559 max fee per gas in wei
   - `maxPriorityFeePerGas` (number | bigint, optional): EIP-1559 max priority fee per gas in wei
-  - `type` (number, optional): Transaction type, such as `4` for ERC-7702
+  - `type` (number, optional): Transaction type, such as `4` for EIP-7702
   - `nonce` (number, optional): Transaction nonce
   - `chainId` (number | bigint, optional): Network chain ID
-  - `authorizationList` (AuthorizationLike[], optional): ERC-7702 authorization list for type 4 transactions
+  - `authorizationList` (AuthorizationLike[], optional): EIP-7702 authorization list for type 4 transactions
 
 For an object request, the wallet simulates it, populates missing fields, then checks the populated gas limit multiplied by its fee cap against `transactionMaxFee` before signing that same transaction. If `nonce` is omitted, it calls `eth_getTransactionCount` with the `pending` block tag and bypasses the ethers read cache.
 
@@ -38875,7 +38879,7 @@ Transfers ERC20 tokens to another address using the standard transfer function. 
   - `recipient` (string): Recipient address
   - `amount` (number | bigint): Amount in token base units
   - `gasLimit`, `gasPrice`, `maxFeePerGas`, `maxPriorityFeePerGas` (number | bigint, optional): [Gas overrides](#evmgasoverrides), available in beta.20
-  - `authorizationList` (AuthorizationLike[], optional): ERC-7702 authorizations; do not combine with legacy `gasPrice`
+  - `authorizationList` (AuthorizationLike[], optional): EIP-7702 authorizations; do not combine with legacy `gasPrice`
 
 **Returns:** `Promise<{hash: string, fee: bigint}>` - Transfer result
 
@@ -39097,7 +39101,7 @@ const balance = await readOnlyAccount.getBalance()
 Signs an EIP-7702 authorization tuple. The chain ID comes from `auth.chainId`, then a nonzero configured `chainId`, then the provider. A missing nonce uses a fresh RPC lookup of the account's pending transaction count. A provider is needed only for missing values. A provider-reported chain ID of zero throws `AssertionError`; only an explicit `auth.chainId: 0` opts into an authorization valid across chains.
 
 **Parameters:**
-- `auth` (AuthorizationRequest): ERC-7702 authorization request
+- `auth` (AuthorizationRequest): EIP-7702 authorization request
 
 **Returns:** `Promise<Authorization>` - The signed authorization
 
@@ -39113,7 +39117,7 @@ const authorization = await account.signAuthorization({
 ```
 
 #### `delegate(delegateAddress)`
-Delegates the EOA to a smart contract through an ERC-7702 type 4 transaction. A nonzero configured chain ID is checked against the provider before signing; a mismatch throws `AssertionError`. The transaction uses the account's pending nonce, and its authorization uses the next nonce. Nodes that allow a delegated account only one in-flight transaction can reject another delegation until the pending transaction is mined.
+Delegates the EOA to a smart contract through an EIP-7702 type 4 transaction. A nonzero configured chain ID is checked against the provider before signing; a mismatch throws `AssertionError`. The transaction uses the account's pending nonce, and its authorization uses the next nonce. Nodes that allow a delegated account only one in-flight transaction can reject another delegation until the pending transaction is mined.
 
 **Parameters:**
 - `delegateAddress` (string): Contract address to delegate to
@@ -39123,7 +39127,7 @@ Delegates the EOA to a smart contract through an ERC-7702 type 4 transaction. A 
 **Throws:** `ProviderRequiredError` without a provider; `AssertionError` for a configured/provider chain mismatch or provider-reported chain ID zero; `DisposalError` for a disposed account or signer.
 
 #### `revokeDelegation()`
-Revokes active ERC-7702 delegation by delegating to the zero address. It uses the same chain check and pending-nonce behavior as [`delegate()`](#delegatedelegateaddress).
+Revokes active EIP-7702 delegation by delegating to the zero address. It uses the same chain check and pending-nonce behavior as [`delegate()`](#delegatedelegateaddress).
 
 **Returns:** `Promise<{hash: string, fee: bigint}>` - Transaction result
 
@@ -39212,7 +39216,7 @@ Treat the configuration as read-only and keep it out of logs that could expose p
 | `quoteTransfer(options)` | Estimates the fee for an ERC20 transfer | `Promise<{fee: bigint}>` | `ProviderRequiredError` or `ValueError` |
 | `verify(message, signature)` | Verifies a message signature | `Promise<boolean>` | - |
 | `verifyTypedData(typedData, signature)` | Verifies a typed data signature (EIP-712) | `Promise<boolean>` | - |
-| `getDelegation()` | Checks active ERC-7702 delegation status | `Promise<DelegationInfo>` | `ProviderRequiredError` |
+| `getDelegation()` | Checks active EIP-7702 delegation status | `Promise<DelegationInfo>` | `ProviderRequiredError` |
 | `getTransactionReceipt(hash)` | Returns a native receipt; deprecated in favor of `getTransaction()` | `Promise<EvmTransactionReceipt \| null>` | `ProviderRequiredError` |
 | `getTransaction(hash)` | Returns normalized finality and the native receipt | `Promise<TransactionReceipt & EvmTransactionDetails>` | `ProviderRequiredError`, `ValueError`, or `NoSuchElementError` |
 | `waitForTransaction(hash, options?)` | Waits for `confirmed` or `final`, or returns `dropped` | `Promise<TransactionReceipt & EvmTransactionDetails>` | `TimeoutError` |
@@ -39353,7 +39357,7 @@ console.log('Typed data signature valid:', isValid) // true
 ```
 
 #### `getDelegation()`
-Checks whether the account currently has an active ERC-7702 delegation.
+Checks whether the account currently has an active EIP-7702 delegation.
 
 **Returns:** `Promise<DelegationInfo>` - Delegation status and delegate address
 
@@ -39454,10 +39458,10 @@ interface EvmTransaction {
   gasPrice?: number | bigint;                // Legacy gas price in wei (optional)
   maxFeePerGas?: number | bigint;            // EIP-1559 max fee per gas in wei (optional)
   maxPriorityFeePerGas?: number | bigint;    // EIP-1559 priority fee in wei (optional)
-  type?: number;                             // Transaction type, such as 4 for ERC-7702 (optional)
+  type?: number;                             // Transaction type, such as 4 for EIP-7702 (optional)
   nonce?: number;                            // Transaction nonce (optional)
   chainId?: number | bigint;                 // Network chain ID (optional)
-  authorizationList?: AuthorizationLike[];   // ERC-7702 authorization list for type 4 transactions (optional)
+  authorizationList?: AuthorizationLike[];   // EIP-7702 authorization list for type 4 transactions (optional)
 }
 ```
 
@@ -39596,7 +39600,7 @@ The published configuration type and runtime both accept an ethers `Provider` di
 
 ```typescript
 interface DelegationInfo {
-  isDelegated: boolean;              // Whether the account has an active ERC-7702 delegation
+  isDelegated: boolean;              // Whether the account has an active EIP-7702 delegation
   delegateAddress: string | null;    // Delegate contract address, or null when not delegated
 }
 ```
@@ -58789,7 +58793,7 @@ Read this page before you write code. It covers the CLI, the contract, what we c
 
 ## Start With the CLI
 
-Every module starts from [`create-wdk-module`](https://github.com/tetherto/create-wdk-module). It generates the package name, initial version, types, Bare entry, CI workflows, `CHANGELOG.md`, and `SECURITY.md`. Starting with beta.7, the generated Bare entry uses `bare-wdk-runtime`.
+Every module starts from [`create-wdk-module`](https://github.com/tetherto/create-wdk-module). It generates the package name, initial version, types, Bare entry, CI workflows, `CHANGELOG.md`, and `SECURITY.md`. The generated `.npmrc` sets `ignore-scripts=true` and `foreground-scripts=true`. Starting with beta.7, the generated Bare entry uses `bare-wdk-runtime`.
 
 Follow the [Bare prerequisites](/start-building/nodejs-bare-quickstart#prerequisites) when testing a generated module on Bare.
 
@@ -59020,6 +59024,7 @@ wdk-wallet-stellar/
 ├── .editorconfig
 ├── .gitignore
 ├── .npmignore
+├── .npmrc
 ├── bare.js
 ├── CHANGELOG.md
 ├── index.js
@@ -59061,6 +59066,7 @@ wdk-protocol-swap-jupiter-solana/
 ├── .editorconfig
 ├── .gitignore
 ├── .npmignore
+├── .npmrc
 ├── bare.js
 ├── CHANGELOG.md
 ├── index.js
