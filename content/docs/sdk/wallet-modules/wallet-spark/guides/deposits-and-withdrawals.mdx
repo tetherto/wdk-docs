@@ -3,7 +3,7 @@ title: Deposits and Withdrawals
 description: Fund Spark from Bitcoin layer 1 and withdraw back on-chain.
 ---
 
-This guide explains how to [get a single-use deposit address](#get-a-single-use-deposit-address), [claim deposits](#claim-deposits), [query static deposit addresses](#query-static-deposit-addresses), [query UTXOs for a deposit address](#query-utxos-for-a-deposit-address), and [withdraw to Bitcoin layer 1](#withdraw-to-bitcoin-layer-1).
+This guide explains how to [get a single-use deposit address](#get-a-single-use-deposit-address), [claim deposits](#claim-deposits), [check static deposit status](#check-static-deposit-status), [query static deposit addresses](#query-static-deposit-addresses), [query UTXOs for a deposit address](#query-utxos-for-a-deposit-address), and [withdraw to Bitcoin layer 1](#withdraw-to-bitcoin-layer-1).
 
 ## Get a Single-Use Deposit Address
 
@@ -76,6 +76,27 @@ If the fresh fee exceeds the cap, the claim throws [`StaticDepositFeeExceededErr
 <Callout type="info">
 You can list unused single-use addresses with [`account.getUnusedDepositAddresses()`](/sdk/wallet-modules/wallet-spark/api-reference). The method returns a paginated result with `depositAddresses` and `offset` fields.
 </Callout>
+
+## Check Static Deposit Status
+
+If a static deposit claim times out or loses its response, inspect its Bitcoin outpoint before retrying. Call [`getStaticDepositStatus()`](/sdk/wallet-modules/wallet-spark/api-reference#getstaticdepositstatusoptions-and-getstaticdepositstatusesoptionslist) on the writable account. Pass the transaction ID and the verified output index.
+
+```javascript title="Check a static Bitcoin deposit"
+const status = await account.getStaticDepositStatus({
+  txId: verifiedDeposit.txId,
+  outputIndex: verifiedDeposit.outputIndex
+})
+
+if (status.status === 'claimed') {
+  console.log('Spark transfer ID:', status.transferId)
+} else {
+  console.log('Deposit status:', status.status)
+}
+```
+
+`claim-in-progress` identifies an active claim request. Wait and check it again. `unknown` gives an inconclusive result. Preserve the outpoint and reconcile its status before retrying a claim. `claimable` is a snapshot and does not authorize a refund. Independently verify the Bitcoin output and the confirmation requirement before a claim.
+
+Use `getStaticDepositStatuses(outpoints)` to check several outpoints with one provider scan. Results follow the order you supplied.
 
 ## Query Static Deposit Addresses
 

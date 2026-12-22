@@ -8,7 +8,7 @@ icon: Settings
 
 ## Wallet Configuration
 
-`WalletManagerSolanaGasless` accepts a BIP-39 mnemonic or raw 16–64-byte seed for SLIP-0010 derivation plus a Solana gasless wallet configuration. Beta.6 shares one Solana RPC client and one Kora paymaster client across manager-derived accounts and their read-only conversions:
+`WalletManagerSolanaGasless` accepts a BIP-39 mnemonic, a raw 16–64-byte seed, or a Solana signer that supports account derivation. The manager shares one Solana RPC client and one Kora paymaster client across its accounts and their read-only conversions.
 
 ```javascript title="Create a gasless Solana wallet"
 import WalletManagerSolanaGasless from '@tetherto/wdk-wallet-solana-gasless'
@@ -106,7 +106,7 @@ const config = {
 
 An empty `paymasterUrl` array raises `ValueError` while constructing a manager or account. `retries` configures lists built by this module; it does not reconfigure an existing client or wrapper. Use RPC and paymaster clients for the same network and keep the paymaster address and fee token consistent with those services.
 
-`SolanaRpc` is the return type of `createSolanaRpc()` from `@solana/rpc`. `KoraClient` is a runtime class from `@solana/kora`. If your application constructs either client, declare the corresponding direct dependency; the module uses `@solana/rpc@3.0.3` and `@solana/kora@0.2.1`.
+`SolanaRpc` is the return type of `createSolanaRpc()` from `@solana/rpc`. `KoraClient` is a runtime class from `@solana/kora`. If your application constructs either client, declare the corresponding direct dependency; the module uses `@solana/rpc@8.3.0` and `@solana/kora@0.3.0`.
 
 ### paymasterAddress
 
@@ -133,7 +133,7 @@ type PaymasterTokenConfig = {
 The module passes `paymasterToken.address` to the paymaster as the fee token and returns fees in that token's base units. For an unsigned flow, it derives the paymaster's associated token account for this mint, requires the returned payment instruction to be an SPL Token `Transfer` or `TransferChecked` to that account, and reads the instruction's encoded `u64` amount instead of trusting separate quote metadata.
 
 <Callout type="warn">
-Beta.6 still converts that decoded unsigned-flow `u64` through JavaScript `Number` before converting it back to `bigint`. Amounts above `Number.MAX_SAFE_INTEGER` can be rounded in quotes, cap comparisons, and returned fees. Constrain the trusted paymaster's fee policy to at most `9007199254740991` base units; using a `bigint` input alone does not remove this internal boundary.
+The wallet passes the unsigned-flow payment amount, including any buffer, through JavaScript `Number`. Amounts above `Number.MAX_SAFE_INTEGER` can be rounded in quotes, cap comparisons, and returned fees. Configure the trusted paymaster and buffer so the padded payment stays at or below `9007199254740991` base units.
 </Callout>
 
 ### retries
@@ -144,9 +144,15 @@ Additional retry attempts used by failover providers when `provider` or `paymast
 
 **Default:** `3`
 
+### paymentBufferBps
+
+Adds an integer number of basis points to the Kora payment when preparing an unsigned send, sign, or transfer. The default is `0`. Values from `0` to `10000` are accepted as `number` or `bigint`. The padded payment rounds up to a whole fee-token base unit. Kora keeps the full payment, including the buffer.
+
+If the original quote fits the operation’s fee cap, the buffer can raise the payment only up to that cap. If the original quote exceeds the cap, the quote shows the estimated payment and execution rejects it before signing. Signed transactions retain their embedded payment. Keep the padded unsigned payment within the [safe integer range](/sdk/wallet-modules/wallet-solana-gasless/guides/handle-errors#manage-fee-caps).
+
 ### transferMaxFee
 
-Maximum allowed paymaster fee for `transfer()` calls, in the configured paymaster token's base units. `transfer()` throws when the quoted fee is greater than this cap.
+Maximum allowed paymaster fee for `transfer()` calls. Supply a non-negative safe integer or `bigint` in the configured paymaster token’s base units. `transfer()` throws when the quoted fee is greater than this cap.
 
 **Type:** `number | bigint`
 
@@ -166,7 +172,7 @@ const result = await account.transfer({
 
 ### transactionMaxFee
 
-Maximum allowed paymaster fee for `sendTransaction()` and `signTransaction()` calls, in the configured paymaster token's base units. For unsigned inputs, the module obtains the payment instruction and checks this cap before either the account or paymaster signs, subject to the `Number.MAX_SAFE_INTEGER` conversion boundary above. For the exact `FullySignedTransaction` produced by `signTransaction()`, it decodes a matching embedded payment amount and checks this cap before broadcasting through Solana RPC. A fee equal to the cap is allowed; only a greater fee is rejected.
+Maximum allowed paymaster fee for `sendTransaction()` and `signTransaction()`. Supply a non-negative safe integer or `bigint` in the configured paymaster token’s base units. For unsigned inputs, the module obtains the payment instruction and checks this cap before either the account or paymaster signs, subject to the `Number.MAX_SAFE_INTEGER` conversion boundary above. For the exact `FullySignedTransaction` produced by `signTransaction()`, it decodes a matching embedded payment amount and checks this cap before broadcasting through Solana RPC. A fee equal to the cap is allowed; only a greater fee is rejected.
 
 Signed quote/send raises `NoSuchElementError` when the payload has no payment instruction matching the effective fee token and configured paymaster destination. This check is not a complete signed-transaction validator. Independently validate untrusted payloads or reject them before this API.
 
@@ -187,7 +193,7 @@ const result = await account.sendTransaction({
 
 ## Paymaster Overrides
 
-Quote, send, sign, and transfer methods accept a second configuration object for per-call fee-token and fee-cap overrides:
+Quote, send, sign, and transfer methods accept a second configuration object for per-call fee-token, payment-buffer, and fee-cap overrides:
 
 ```javascript title="Override paymaster token for one call"
 const quote = await account.quoteTransfer({
@@ -202,7 +208,7 @@ const quote = await account.quoteTransfer({
 })
 ```
 
-Overrides support `paymasterToken`, `transferMaxFee`, and `transactionMaxFee`. Use `transferMaxFee` for `transfer()` fee protection and `transactionMaxFee` for `sendTransaction()` or `signTransaction()` fee protection. `quoteTransfer()` and `quoteSendTransaction()` return estimates without enforcing either cap.
+Overrides support `paymasterToken`, `paymentBufferBps`, `transferMaxFee`, and `transactionMaxFee`. Use `transferMaxFee` for `transfer()` fee protection and `transactionMaxFee` for `sendTransaction()` or `signTransaction()` fee protection. `quoteTransfer()` and `quoteSendTransaction()` return estimates without enforcing either cap.
 
 For an already signed transaction, its payment token and amount are fixed. Pass the same `paymasterToken` used at signing to both `quoteSendTransaction(signedTransaction, config)` and `sendTransaction(signedTransaction, config)`. The effective token selects the embedded payment to decode; it does not replace that payment. A missing match raises `NoSuchElementError`. Signed send also reapplies `transactionMaxFee` before direct RPC broadcast.
 

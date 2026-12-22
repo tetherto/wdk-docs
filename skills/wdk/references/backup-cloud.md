@@ -15,7 +15,7 @@
 ## Package
 
 ```bash
-npm install @tetherto/wdk-backup-cloud@1.0.0-beta.1
+npm install @tetherto/wdk-backup-cloud@1.0.0-beta.3
 ```
 
 ```javascript
@@ -101,6 +101,6 @@ if (restoredWalletId !== expectedWalletId) {
 - Google Drive normally needs no copy only when both clients use the same OAuth application/project, Google account, `drive.appdata` authorization, and basename, and the new client can read, decrypt, and validate the existing payload.
 - The legacy React Native `ICloudProvider` stores an iCloud Drive file; `CloudKitProvider` stores a private-database record. Migration requires a per-user client copy.
 - Keep the legacy read path and original item until the new payload has been downloaded, decrypted, and validated through a separate recovery drill.
-- CloudKit beta.1 writes with `forceUpdate` and offers no atomic create-if-absent operation. Coordinate every writer for the account across devices; if that is not possible, do not automate migration. Return and validate an existing record instead of treating its presence as success.
+- The CloudKit provider writes with `forceUpdate` and offers no atomic create-if-absent operation. Coordinate every writer for the account across devices; if that is not possible, do not automate migration. Return and validate an existing record instead of treating its presence as success.
 - Never infer that `exists() === false` means migration is safe. Authentication, network, quota, timeout, and service failures also return `false`.
 - Deletion is a separate destructive operation. Require a new explicit confirmation after verification; do not fold deletion into migration automatically.

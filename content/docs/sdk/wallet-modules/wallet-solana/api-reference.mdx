@@ -133,6 +133,10 @@ new WalletAccountSolana(signer, config?)
 
 A direct account that creates its own signer from a seed or via `fromPrivateKey(privateKey, config?)` disposes that signer during cleanup.
 
+#### Account Configuration Getter
+
+Readable from both owned and read-only accounts as `account.config`. Manager-derived accounts receive the manager's initialized RPC client as `config.provider` when one is configured.
+
 **Throws:** `ValueError` if a string seed is not a valid BIP-39 mnemonic or a derivation-path segment is not hardened.
 
 <Callout type="info">
@@ -150,7 +154,7 @@ In v1.0.0-beta.9 the constructor was made public. The static factory method `Wal
 | `sendTransaction(tx)` | Builds and sends a transaction, signs and sends a base64-encoded serialized transaction, or broadcasts a fully signed transaction | `Promise<{hash: string, fee: bigint}>` |
 | `quoteSendTransaction(tx)` | Estimates the fee for a transaction, serialized transaction, or fully signed transaction | `Promise<{fee: bigint}>` |
 | `transfer(options, solanaOptions?)` | Transfers SPL tokens to another address | `Promise<{hash: string, fee: bigint}>` |
-| `quoteTransfer(options, solanaOptions?)` | Estimates the fee for an SPL token transfer | `Promise<{fee: bigint}>` |
+| `quoteTransfer(options, solanaOptions?)` | Estimates network fee, recipient account rent, and any token transfer fee | `Promise<{ fee: bigint, rent: bigint, transferFee: bigint }>` |
 | `getBalance()` | Returns the native SOL balance (in lamports) | `Promise<bigint>` |
 | `getTokenBalance(tokenMint)` | Returns the balance of a specific SPL token | `Promise<bigint>` |
 | `getTokenBalances(tokenAddresses)` | Returns balances for multiple SPL tokens | `Promise<Record<string, bigint>>` |
@@ -290,7 +294,7 @@ console.log('Estimated fee:', quote.fee, 'lamports')
 ##### `transfer(options)`
 
 **Signature:** `transfer(options, solanaOptions?)`
-Transfers SPL tokens to another address, with an optional UTF-8 memo. Token-2022 mints and native SOL are not supported by this method.
+Transfers tokens from the original SPL Token program or Token-2022 to another address, with an optional UTF-8 memo. Use `sendTransaction()` for native SOL.
 
 **Parameters:**
 - `options` (TransferOptions): Transfer options
@@ -305,7 +309,12 @@ Transfers SPL tokens to another address, with an optional UTF-8 memo. Token-2022
 **Throws:**
 - `DisposalError` if the account has been disposed.
 - `ProviderRequiredError` if the wallet is not connected to a provider.
-- `MaximumFeeExceededError` if the estimated fee is greater than `transferMaxFee`.
+- `MaximumFeeExceededError` if the estimated network fee is greater than `transferMaxFee`. Recipient account rent and the mint's token fee are outside this limit.
+- `NoSuchElementError` if the mint is missing, belongs to an unsupported program, or cannot be decoded.
+- `NonTransferableTokenError` for a non-transferable mint.
+- `TransferHookNotSupportedError` when the mint has an active transfer hook.
+- `ConfidentialTransferNotSupportedError` when the mint is configured for confidential transfers.
+- `FrozenTokenAccountError` when the recipient account is frozen or the mint would create it frozen.
 - `ValueError` if the token amount exceeds the supported integer range, the memo is not a string, the transaction exceeds the size limit, or the provider cannot calculate the fee.
 
 **Example:**
@@ -322,17 +331,19 @@ console.log('Transfer fee:', result.fee, 'lamports')
 ##### `quoteTransfer(options)`
 
 **Signature:** `quoteTransfer(options, solanaOptions?)`
-Estimates the fee for an SPL token transfer, including an optional memo. Token-2022 mints and native SOL are not supported by this method.
+Estimates the costs of a token transfer, including an optional memo. This method supports the original SPL Token program and Token-2022.
 
 **Parameters:**
 - `options` (TransferOptions): Transfer options (same as transfer)
 
 - `solanaOptions` ([SolanaTransferOptions](#solanatransferoptions), optional): `{ memo?: string }`; omitted or empty memos add no instruction
 
-**Returns:** `Promise<{fee: bigint}>` - Object containing fee estimate (in lamports)
+**Returns:** `Promise<{ fee: bigint, rent: bigint, transferFee: bigint }>`. `fee` estimates the network fee in lamports. `rent` estimates the rent deposit in lamports if the transaction creates the recipient's associated token account and is `0n` otherwise. `transferFee` estimates the amount withheld in token base units for a Token-2022 transfer-fee mint and is `0n` when no transfer fee applies.
 
 **Throws:**
 - `ProviderRequiredError` if the wallet is not connected to a provider.
+- `NoSuchElementError` if there is no decodable mint for either supported token program at the supplied address.
+- The [same token restrictions](#transferoptions) as `transfer()`.
 - `ValueError` if the token amount exceeds the supported integer range, the memo is not a string, the transaction exceeds the size limit, or the provider cannot calculate the fee.
 
 **Example:**
@@ -358,7 +369,7 @@ console.log('SOL balance:', balance, 'lamports')
 ```
 
 ##### `getTokenBalance(tokenMint)`
-Returns the balance of a specific SPL token.
+Returns the balance of an SPL Token or Token-2022 mint. A missing token account or a mint outside the two supported token programs returns `0n`.
 
 **Parameters:**
 - `tokenMint` (string): Token mint address (base58-encoded)
@@ -374,7 +385,7 @@ console.log('USDt balance:', tokenBalance)
 ```
 
 ##### `getTokenBalances(tokenAddresses)`
-Returns balances for multiple SPL tokens. The wallet batches associated token account lookups with `getMultipleAccounts`, returns balances in base units, and reports `0n` for token accounts that do not exist.
+Returns balances for multiple SPL Token or Token-2022 mints. The wallet batches associated token account lookups with `getMultipleAccounts` and returns `0n` for a missing token account or a mint outside the two supported token programs.
 
 **Parameters:**
 - `tokenAddresses` (string[]): Token mint addresses (base58-encoded)
@@ -495,7 +506,7 @@ new WalletAccountReadOnlySolana(publicKey, config)
 | `getTokenBalances(tokenAddresses)` | Returns balances for multiple SPL tokens | `Promise<Record<string, bigint>>` |
 | `verify(message, signature)` | Verifies a message signature | `Promise<boolean>` |
 | `quoteSendTransaction(tx)` | Estimates the fee for a transaction or base64-encoded serialized transaction | `Promise<{fee: bigint}>` |
-| `quoteTransfer(options, solanaOptions?)` | Estimates the fee for an SPL token transfer | `Promise<{fee: bigint}>` |
+| `quoteTransfer(options, solanaOptions?)` | Estimates network fee, recipient account rent, and any token transfer fee | `Promise<{ fee: bigint, rent: bigint, transferFee: bigint }>` |
 | `getTransactionReceipt(hash)` | Gets a native transaction object; deprecated in favor of `getTransaction()` | `Promise<SolanaTransactionReceipt \| null>` |
 | `getTransaction(hash)` | Returns normalized finality for a Solana signature | `Promise<TransactionReceipt & SolanaTransactionDetails>` |
 | `waitForTransaction(hash, options?)` | Waits for `confirmed` or `final` finality | `Promise<TransactionReceipt & SolanaTransactionDetails>` |
@@ -525,7 +536,7 @@ console.log('SOL balance:', balance, 'lamports')
 ```
 
 ##### `getTokenBalance(tokenMint)`
-Returns the balance of a specific SPL token.
+Returns the balance of an SPL Token or Token-2022 mint. A missing token account or a mint outside the two supported token programs returns `0n`.
 
 **Parameters:**
 - `tokenMint` (string): Token mint address (base58-encoded)
@@ -541,7 +552,7 @@ console.log('USDt balance:', tokenBalance)
 ```
 
 ##### `getTokenBalances(tokenAddresses)`
-Returns balances for multiple SPL tokens from the read-only account address.
+Returns balances for multiple SPL Token or Token-2022 mints from the read-only account address. A missing token account or a mint outside the two supported token programs returns `0n` for that entry.
 
 **Parameters:**
 - `tokenAddresses` (string[]): Token mint addresses (base58-encoded)
@@ -602,7 +613,7 @@ Pass a base64-encoded serialized transaction to quote a message created by anoth
 ##### `quoteTransfer(options)`
 
 **Signature:** `quoteTransfer(options, solanaOptions?)`
-Estimates the fee for an SPL token transfer, including an optional memo. Token-2022 mints and native SOL are not supported by this method.
+Estimates the costs of a token transfer, including an optional memo. This method supports the original SPL Token program and Token-2022.
 
 **Parameters:**
 - `options` (TransferOptions): Transfer options
@@ -612,10 +623,12 @@ Estimates the fee for an SPL token transfer, including an optional memo. Token-2
 
 - `solanaOptions` ([SolanaTransferOptions](#solanatransferoptions), optional): `{ memo?: string }`; omitted or empty memos add no instruction
 
-**Returns:** `Promise<{fee: bigint}>` - Object containing fee estimate (in lamports)
+**Returns:** `Promise<{ fee: bigint, rent: bigint, transferFee: bigint }>`. `fee` estimates the network fee in lamports. `rent` estimates the rent deposit in lamports if the transaction creates the recipient's associated token account and is `0n` otherwise. `transferFee` estimates the amount withheld in token base units for a Token-2022 transfer-fee mint and is `0n` when no transfer fee applies.
 
 **Throws:**
 - `ProviderRequiredError` if the wallet is not connected to a provider.
+- `NoSuchElementError` if there is no decodable mint for either supported token program at the supplied address.
+- The [same token restrictions](#transferoptions) as `transfer()`.
 - `ValueError` if the token amount exceeds the supported integer range, the memo is not a string, the transaction exceeds the size limit, or the provider cannot calculate the fee.
 
 **Example:**
@@ -693,7 +706,11 @@ import type { SolanaTransferOptions } from '@tetherto/wdk-wallet-solana'
 const solanaOptions: SolanaTransferOptions = { memo: 'Invoice 1042' }
 ```
 
-`memo?: string` is encoded as UTF-8 and added before the SPL transfer instruction. An empty string is ignored. A non-string memo or an oversized complete transaction raises `ValueError`; the available memo length depends on the other transaction instructions. Token-2022 memo-transfer extensions remain unsupported.
+`memo?: string` is encoded as UTF-8 and added before the SPL transfer instruction. An empty string is ignored. A non-string memo or an oversized complete transaction raises `ValueError`. The available memo length depends on the other transaction instructions. Supply a non-empty memo if the Token-2022 recipient account requires one.
+
+### SolanaTransferQuoteDetails
+
+The package exports this type for the additional quote fields, `rent: bigint` and `transferFee: bigint`. The quote also includes the network `fee`.
 
 ### FullySignedTransaction
 
