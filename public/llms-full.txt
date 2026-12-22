@@ -150,7 +150,7 @@ Tether and the WDK Team do not endorse or assume responsibility for their code, 
 | --- | --- |
 | [wdk-wallet-evm-x402-facilitator](https://github.com/SemanticPay/wdk-wallet-evm-x402-facilitator) | Agent-to-agent payments using the x402 HTTP payment protocol |
 | [x402-usdt0](https://github.com/baghdadgherras/x402-usdt0) | Community x402 payment demo on Plasma with USD₮0 |
-| [Novanet zkML Guardrails](https://github.com/hshadab/tether) | Proof-of-concept zero-knowledge ML checks for wallet operations |
+| Novanet zkML Guardrails | Proof-of-concept zero-knowledge ML checks for wallet operations. The source repository is currently unavailable. |
 
 ## Resources
 
@@ -22014,6 +22014,7 @@ These modules implement the Swidge interface for routes returned by their provid
 | [`@layerswap/wdk-protocol-swidge-layerswap-solana`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-solana) | Layerswap (Solana source) | Community | [Documentation](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-bitcoin`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-bitcoin) | Layerswap (Bitcoin source) | Community | [Documentation](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-ton`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-ton) | Layerswap (TON source) | Community | [Documentation](/sdk/swidge-modules/swidge-layerswap/) |
+| [`@propellerheads/wdk-protocol-swidge-fynd`](https://github.com/propeller-heads/fynd-tether-wdk/tree/73dd8326ee4b8354d31fe12859b55a9056ebe4f1) | Fynd | Community | [Draft documentation (unpublished alpha)](/sdk/swidge-modules/swidge-fynd/) |
 
 ## Standalone protocol modules
 
@@ -22054,6 +22055,9 @@ Discover routes, preview exact-input quotes and execute through a compatible WDK
 </Card>
 <Card title="Layerswap" href="/sdk/swidge-modules/swidge-layerswap/">
 Discover routes and submit source deposits through EVM, Solana, Bitcoin or TON accounts.
+</Card>
+<Card title="Fynd" href="/sdk/swidge-modules/swidge-fynd/">
+Preview same-chain, exact-input swaps on EVM networks from the Fynd source checkout.
 </Card>
 <Card title="Velora" href="/sdk/swap-modules/swap-velora-evm/">
 Use the Tether-maintained Velora module for standalone EVM token swaps.
@@ -23007,6 +23011,392 @@ Send or receive BTC and understand simulation side effects.
 </Card>
 <Card title="Configuration" href="/sdk/swidge-modules/swidge-bob/configuration">
 Set transports, source accounts and fee controls.
+</Card>
+</Cards>
+
+---
+
+## Need Help?
+
+<SupportCards />
+
+***
+
+## Fynd Swidge Overview
+URL: https://docs.wdk.tether.io/sdk/swidge-modules/swidge-fynd
+Description: Use Fynd to swap an exact input amount between two assets on the same EVM network.
+
+<LegalNote kind="community" />
+
+[Fynd](https://github.com/propeller-heads/fynd) finds a route for a token swap on one EVM network. You choose how much to spend and the least you will accept in return. The WDK account signs and sends the transactions.
+
+<Callout type="info">
+This preview covers the [source snapshot `73dd8326`](https://github.com/propeller-heads/fynd-tether-wdk/tree/73dd8326ee4b8354d31fe12859b55a9056ebe4f1) of `@propellerheads/wdk-protocol-swidge-fynd@0.1.0-alpha.0`. The package is unpublished. Use the [source setup](/sdk/swidge-modules/swidge-fynd/usage#source-setup) to try it locally.
+</Callout>
+
+## When to use Fynd
+
+- **Preview a swap** with a public sender address. You can discover tokens and request a quote without giving Fynd a signing account.
+- **Execute a swap** with a non-delegated EVM externally owned account (EOA) that supports typed data signing. Keep enough native currency for gas, including any approval transactions.
+- **Check the result** through the wallet's RPC provider using the swap hash. There is no separate destination deposit to track.
+
+Fynd supports exact input only. For a transfer between networks, [compare swap and bridge modules](/sdk/swidge-modules/).
+
+## What the quote tells you
+
+A quote estimates proceeds and fees. Execution requests a new quote and can change the route. Set an independent minimum output before signing. The module checks the router and key transaction fields, but still relies on Fynd for pricing and the underlying route. Review the [Fynd license](https://github.com/propeller-heads/fynd/blob/main/LICENSE.md) before integrating.
+
+## Next Steps
+
+<Cards>
+<Card title="Usage" href="/sdk/swidge-modules/swidge-fynd/usage">
+Preview a swap without a signing account.
+</Card>
+<Card title="Execute a Swap" href="/sdk/swidge-modules/swidge-fynd/guides/execute-swidge">
+Handle approvals, broadcast and recovery.
+</Card>
+<Card title="Configuration" href="/sdk/swidge-modules/swidge-fynd/configuration">
+Choose a Fynd endpoint and set fee limits.
+</Card>
+</Cards>
+
+---
+
+## Need Help?
+
+<SupportCards />
+
+***
+
+## Fynd Swidge API Reference
+URL: https://docs.wdk.tether.io/sdk/swidge-modules/swidge-fynd/api-reference
+Description: Look up Fynd swap inputs, quote and fee fields, transaction status and execution errors.
+
+<LegalNote kind="community" />
+
+Use these imports in the [source checkout](/sdk/swidge-modules/swidge-fynd/usage#source-setup).
+
+```js
+import FyndSwidgeProtocol, { FyndExecutionError, SwidgeError } from '@propellerheads/wdk-protocol-swidge-fynd'
+```
+
+`new FyndSwidgeProtocol(account, config)` accepts a full or read-only WDK EVM account with allowance support. Pass `undefined` for discovery and supply `config.quoteSender` for accountless quotes. See [configuration](/sdk/swidge-modules/swidge-fynd/configuration) for required settings.
+
+## Methods
+
+| Method | Promise resolves to |
+| --- | --- |
+| `getSupportedChains()` | The module's EVM chains with `id`, `name`, `type` and `nativeToken`. |
+| `getSupportedTokens(options?)` | The native token and Fynd tokens with quality 100 and zero transfer tax, including addresses and decimals. `fromToken` excludes that address. A `fromChain` or `toChain` hint for another network returns an empty list. |
+| `quoteSwidge(options)` | A nonbinding `FyndSwidgeQuote`. No signing, approval or fee-cap checks. |
+| `swidge(options, limits?)` | A `FyndSwidgeResult` after broadcast. Requires an ordinary, non-delegated EVM account that can sign typed data. |
+| `getSwidgeStatus(id, options?)` | A status and one source transaction for the supplied hash. Requires a connected wallet provider. Any `fromChain` and `toChain` hints must match the configured chain. |
+
+## Swap options
+
+| Field | Meaning |
+| --- | --- |
+| `fromToken`, `toToken` | Distinct EVM addresses. Use the zero address for the native asset. The module also normalizes the all-`e` native address to zero. |
+| `fromTokenAmount` | Positive input amount in the input token's smallest units. Use a `bigint` or a safe integer. |
+| `minAmountOut` | Independent floor in output units. Optional for preview, required and positive for execution. |
+| `recipient` | Nonzero EVM recipient, defaulting to the sender. The configured chain's pinned router addresses are rejected. |
+| `slippage` | Fraction from 0 inclusive to 1 exclusive. The default `0.005` means 0.5%. The minimum check uses each fresh quote's net output and truncates the fraction to six decimal places. |
+| `toChain` | Optional configured chain ID, its numeric string or its Fynd slug. |
+
+The module rejects `toTokenAmount` and `refundAddress`. Wrapped native tokens follow ERC-20 rules. Exclude fee-on-transfer and rebasing tokens.
+
+## Quotes and results
+
+Both results include `fromTokenAmount`, expected net `toTokenAmount`, executable minimum `toTokenAmountMin`, itemized `fees` and `networkFeeComplete`. Optional `priceImpact` is a fraction. A result describes the last quote, not the final amount received.
+
+- The protocol fee is already included in the output. A network entry uses native units and is separate. Keep these amounts in their own denominations.
+- If `networkFeeComplete` is false, costs may be missing. An absent network entry does not mean gas is free. Execution includes confirmed approval costs in the network amount.
+
+Execution adds `id` and `hash` (the same swap transaction hash) and `transactions` with each known hash, chain and type (`approval` or `source`).
+
+## Status
+
+A confirmed or final receipt with a boolean success flag maps to `completed` or `failed`. Other receipts, including dropped ones, map to `pending`. A missing transaction raises `NoSuchElementError`. The lookup does not verify that the hash belongs to Fynd, follow replacements or establish irreversible finality.
+
+## Execution errors
+
+Handle `FyndExecutionError` before its parent `SwidgeError`. Inspect `stage`, `reason`, `transactions`, `submissionUnknown` and `cause` before [retrying](/sdk/swidge-modules/swidge-fynd/guides/execute-swidge#check-before-retrying).
+
+| Signal | Action |
+| --- | --- |
+| `BROADCAST_OUTCOME_UNKNOWN` | Check for a submission even if no hash was recorded. |
+| `APPROVAL_TIMEOUT` or `APPROVAL_FAILED` | Inspect the approval receipts and current allowance. |
+| `SLIPPAGE_TOO_HIGH` or `COULD_NOT_MET_THRESHOLD` | Get a new quote and review the minimum with the user. |
+| `NO_ROUTE_FOUND` or `INSUFFICIENT_LIQUIDITY` | Revisit the pair or amount. |
+| `UNSUPPORTED_ROUTER` | Check Ethereum InBlock enrollment and router settings. |
+| `FEE_ESTIMATE_UNAVAILABLE` | Check the provider, allowance and [network cap requirements](/sdk/swidge-modules/swidge-fynd/configuration#fee-limits). |
+| `EXECUTION_IN_PROGRESS` | Wait for the current execution from that account to return. |
+
+A failed simulation can raise `FyndExecutionError` before broadcast. Even when `submissionUnknown` is false, earlier approvals can remain valid. If a fee check fails after approval, inspect `cause` for the underlying error.
+
+Validation, provider and wallet errors can propagate directly, including `MaximumFeeExceededError` for a breached cap. Handle unknown errors and reason strings too.
+
+## Next Steps
+
+<Cards>
+<Card title="Usage" href="/sdk/swidge-modules/swidge-fynd/usage">
+Discover tokens and request a preview.
+</Card>
+<Card title="Execute a Swap" href="/sdk/swidge-modules/swidge-fynd/guides/execute-swidge">
+Handle approvals and uncertain submissions.
+</Card>
+</Cards>
+
+---
+
+## Need Help?
+
+<SupportCards />
+
+***
+
+## Fynd Swidge Configuration
+URL: https://docs.wdk.tether.io/sdk/swidge-modules/swidge-fynd/configuration
+Description: Choose hosted or self-hosted routing, configure Ethereum InBlock and limit swap fees.
+
+<LegalNote kind="community" />
+
+Use these options with the [source preview](/sdk/swidge-modules/swidge-fynd/usage#source-setup). Set `chainId` to a supported numeric EVM chain ID. Each instance uses one chain. Call `getSupportedChains()` for the module's list and check your RPC network separately.
+
+## Choose an endpoint
+
+| Deployment | Settings | Request path |
+| --- | --- | --- |
+| Hosted Fynd | Supply the raw `apiKey` without a `Bearer` prefix. The default host is `https://fynd-api.propellerheads.xyz`. | `/v1/{slug}` |
+| Your proxy | Set `baseUrl` to a trusted proxy that adds the hosted key. Omit the key on the client. | `/v1/{slug}` |
+| Self-hosted Fynd | Set `selfHostedUrl` for one chain. Omit both `apiKey` and `baseUrl`. | `/v1` |
+
+Use HTTPS except for local development on loopback. Omit credentials, query strings, fragments and the versioned path from the URL. The module sends any configured key to the selected host. Keep it on a trusted backend.
+
+## Account and timing
+
+| Option | Default | Behavior |
+| --- | --- | --- |
+| `quoteSender` | Unset | Nonzero public address for quotes without a wallet. A connected account takes precedence. |
+| `timeoutMs` | `10000` | Request timeout including the response body. All token pages share one timeout. |
+| `approvalTimeoutMs` | `180000` | Time to wait for each approval. Expiry does not cancel it. |
+| `deadlineSeconds` | `120` | Starts when execution requests each quote. Quoting and signing consume part of this window. The router rejects an expired swap. |
+
+## Ethereum InBlock
+
+By default the module accepts only the pinned Tycho router for the chain. On Ethereum, `jitRouter: true` also permits the Fynd InBlock router. The hosted service selects the router per quote and requires an enrolled API key for InBlock. On a self-hosted server, configure `JIT_ROUTER_ADDRESS` to enable it. Other chains ignore this option.
+
+Each router has its own allowance. InBlock can replace the quoted route in the same block. For an InBlock target, the module uses the account's provider to estimate gas for signed calldata and adds 41,000 gas. The wallet must honor the supplied gas limit. The displayed fee estimate excludes that extra headroom.
+
+## Fee limits
+
+Pass nonnegative safe integers or `bigint` values within the `uint256` range in basis points (100 equals 1%). Both limits default to unset. A per-call value in `swidge(options, limits)` overrides the corresponding default. Omitted or `undefined` values inherit it. Zero is an active cap. Equality passes.
+
+- **`maxProtocolFeeBps`** compares the quoted router fee with gross output. Additional fees on positive slippage can increase the settled fee.
+- **`maxNetworkFeeBps`** compares gas limit times the maximum gas rate with the input's native value. For ERC-20 input, the module requests a separate gross quote into the native asset. It fixes the checked gas parameters on the transaction.
+
+A network cap needs a complete estimate, a provider with gas and fee data, and no pending approval requirement. Only direct Tycho swaps on chain IDs `1`, `56`, `137` and `5042` can qualify in this snapshot. An InBlock target, a required approval or an incomplete estimate prevents the check and raises `FEE_ESTIMATE_UNAVAILABLE`.
+
+## Next Steps
+
+<Cards>
+<Card title="Execute a Swap" href="/sdk/swidge-modules/swidge-fynd/guides/execute-swidge">
+Confirm the request and handle approvals.
+</Card>
+<Card title="API Reference" href="/sdk/swidge-modules/swidge-fynd/api-reference">
+Inspect fee entries and error reasons.
+</Card>
+</Cards>
+
+---
+
+## Need Help?
+
+<SupportCards />
+
+***
+
+## Execute a Swap with Fynd
+URL: https://docs.wdk.tether.io/sdk/swidge-modules/swidge-fynd/guides/execute-swidge
+Description: Confirm a minimum output, handle ERC-20 approvals and check the swap hash before retrying.
+
+<LegalNote kind="community" />
+
+Use the [source preview](/sdk/swidge-modules/swidge-fynd/usage#source-setup) with a signing EVM account. Calling `swidge()` can spend funds. Run one transaction flow at a time for each sender and chain, including sends outside Fynd.
+
+## Connect the wallet
+
+Pass an initialized WDK instance with a fresh wallet label, a trusted Ethereum RPC URL and a server-side Fynd key without InBlock enrollment. Verify the RPC chain yourself. Fynd checks its own chain and router metadata independently.
+
+```js
+import WalletManagerEvm from '@tetherto/wdk-wallet-evm'
+import { JsonRpcProvider } from 'ethers'
+import FyndSwidgeProtocol from '@propellerheads/wdk-protocol-swidge-fynd'
+
+export async function connectFynd(wdk, rpcUrl, apiKey) {
+  const chainId = 1
+  if (!rpcUrl || !apiKey) throw new Error('Provide an RPC URL and Fynd API key')
+  const provider = new JsonRpcProvider(rpcUrl, chainId, { cacheTimeout: -1 })
+  try {
+    if (BigInt(await provider.send('eth_chainId', [])) !== BigInt(chainId)) {
+      throw new Error('Expected Ethereum mainnet')
+    }
+    wdk.registerWallet('evm', WalletManagerEvm, { chainId, provider })
+      .registerProtocol('evm', 'fynd', FyndSwidgeProtocol, { chainId, apiKey })
+
+    const account = await wdk.getAccount('evm', 0)
+    return { account, provider }
+  } catch (error) {
+    provider.destroy()
+    throw error
+  }
+}
+```
+
+Disabling the provider cache helps avoid reusing a pending nonce between sends. Keep the provider available for status checks. When the session ends, dispose of the wallet through WDK and destroy the provider. If registration failed partway through, clean up any registered wallet before reusing its label.
+
+## Confirm the request
+
+Start from the [quote inputs](/sdk/swidge-modules/swidge-fynd/usage#preview-a-swap). Use the connected account's address as the sender and explicitly set the intended recipient. Decide the lowest acceptable output independently of Fynd, in the output token's smallest units.
+
+The application supplies `confirm`. Show the user the chain, sender, recipient, token addresses, input, minimum output, slippage, fee limits and itemized quote with the correct token decimals. Explain that prices, fees and the route can change. Return `true` only after explicit confirmation.
+
+```js
+export async function submitSwap(account, request, minAmountOut, caps, confirm) {
+  const fynd = account.getSwidgeProtocol('fynd')
+  const sender = await account.getAddress()
+  const options = Object.freeze({
+    fromToken: request.fromToken,
+    toToken: request.toToken,
+    fromTokenAmount: request.fromTokenAmount,
+    recipient: request.recipient,
+    slippage: request.slippage ?? 0.005,
+    minAmountOut
+  })
+  if (!options.recipient || typeof minAmountOut !== 'bigint' || minAmountOut <= 0n) {
+    throw new Error('Set a recipient and a positive minimum output in base units')
+  }
+  if (!caps || Object.getPrototypeOf(caps) !== Object.prototype) {
+    throw new Error('Pass a plain object for fee caps')
+  }
+  const limits = Object.freeze({ ...caps })
+  for (const [key, value] of Object.entries(limits)) {
+    if (!['maxNetworkFeeBps', 'maxProtocolFeeBps'].includes(key) ||
+        typeof value !== 'bigint' || value < 0n || value >= 2n ** 256n) {
+      throw new Error('Use named fee caps with nonnegative uint256 bigint values')
+    }
+  }
+  const quote = await fynd.quoteSwidge(options)
+  const accepted = await confirm({ chainId: 1, sender, options, limits, quote })
+  if (accepted !== true) return
+  return fynd.swidge(options, limits)
+}
+```
+
+Pass the `account` returned by `connectFynd()`. This helper takes [fee limits](/sdk/swidge-modules/swidge-fynd/configuration#fee-limits) as `bigint` values. For example, `{ maxProtocolFeeBps: 100n }` caps only the quoted protocol fee at 1%. Use `{}` only if both limits should be uncapped. Show omitted limits as uncapped. If the user declines, `submitSwap()` returns `undefined`. Stop there.
+
+## What the account signs
+
+1. Execution requests a fresh quote and checks its minimum against your floor and slippage. The account signs typed data for zero client fees and a deadline **before** the module checks fee caps. A refresh can prompt another signature.
+2. Native input sends the input amount as transaction value without approval. ERC-20 input sends zero native value. Both need gas. For insufficient ERC-20 allowance, the module approves the exact input for the validated router. For Ethereum USD₮ with a nonzero insufficient allowance, it resets the allowance to zero first.
+3. The module waits for each approval to confirm, then requests another quote and checks the limits again. If you enable [Ethereum InBlock](/sdk/swidge-modules/swidge-fynd/configuration#ethereum-inblock), a router change can require a second approval round. The swap can still fail after approvals have cost gas and changed allowances.
+4. The wallet broadcasts the swap. Save the returned `id` and `transactions` with the original request before checking status.
+
+## Check before retrying
+
+Use `const fynd = account.getSwidgeProtocol('fynd')` and call `await fynd.getSwidgeStatus(result.id)` for a submitted swap. A dropped transaction can still appear as `pending`. Inspect replacements in the wallet and check the receipt before sending again.
+
+If `submitSwap()` throws [`FyndExecutionError`](/sdk/swidge-modules/swidge-fynd/api-reference#execution-errors), save the stage, reason, transaction list and `submissionUnknown`. Even an empty list can mean a transaction was sent. Reconcile wallet history, pending nonces and router allowances before retrying.
+
+## Next Steps
+
+<Cards>
+<Card title="API Reference" href="/sdk/swidge-modules/swidge-fynd/api-reference">
+Interpret receipts and partial failures.
+</Card>
+<Card title="Configuration" href="/sdk/swidge-modules/swidge-fynd/configuration">
+Check router and fee settings.
+</Card>
+</Cards>
+
+---
+
+## Need Help?
+
+<SupportCards />
+
+***
+
+## Fynd Swidge Usage
+URL: https://docs.wdk.tether.io/sdk/swidge-modules/swidge-fynd/usage
+Description: Set up the Fynd source preview and request a same-chain quote without signing a transaction.
+
+<LegalNote kind="community" />
+
+## Source setup
+
+The Fynd alpha is unpublished. Download the [source at `73dd8326`](https://github.com/propeller-heads/fynd-tether-wdk/tree/73dd8326ee4b8354d31fe12859b55a9056ebe4f1) and open its root directory. These examples use Node.js 22.23.4 and pnpm 11.18.0. Install the locked dependencies, including development dependencies, in that directory.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+```
+
+Run the examples inside the checkout so Node can import the package by its own name. The lockfile supplies WDK Core `1.0.0-beta.19`, the EVM wallet `1.0.0-beta.21` and ethers `6.17.0`. Core and Fynd must resolve the same copy of `@tetherto/wdk-wallet` for protocol registration.
+
+## Preview a swap
+
+Get a [hosted API key](https://github.com/propeller-heads/fynd/blob/main/docs/get-started/hosted-api.md#get-an-api-key) and set `FYND_API_KEY` in a server-side environment. Use a key without [InBlock](/sdk/swidge-modules/swidge-fynd/configuration#ethereum-inblock) enrollment for this example. Set `SENDER` to the intended sender's public Ethereum address. No seed or private key is needed.
+
+Save this as `quote.mjs` in the checkout and run `node quote.mjs`. Without token inputs it lists the available tokens. Choose two distinct addresses from the list, set `FROM_TOKEN`, `TO_TOKEN` and `AMOUNT_IN`, then run it again. Supply the input amount as a positive integer in the input token's smallest units.
+
+```js
+import FyndSwidgeProtocol from '@propellerheads/wdk-protocol-swidge-fynd'
+
+const { FYND_API_KEY, SENDER, FROM_TOKEN, TO_TOKEN, AMOUNT_IN } = process.env
+if (!FYND_API_KEY || !SENDER) throw new Error('Set FYND_API_KEY and SENDER')
+
+const fynd = new FyndSwidgeProtocol(undefined, {
+  chainId: 1,
+  apiKey: FYND_API_KEY,
+  quoteSender: SENDER
+})
+const tokens = await fynd.getSupportedTokens()
+if (!FROM_TOKEN && !TO_TOKEN) {
+  console.table(tokens.map(({ address, symbol, decimals }) => ({ address, symbol, decimals })))
+} else {
+  const find = address => tokens.find(t => t.address.toLowerCase() === address?.toLowerCase())
+  const input = find(FROM_TOKEN)
+  const output = find(TO_TOKEN)
+  if (!input || !output || input === output || !AMOUNT_IN) {
+    throw new Error('Choose two different listed addresses and set AMOUNT_IN')
+  }
+
+  const request = {
+    fromToken: input.address,
+    toToken: output.address,
+    fromTokenAmount: BigInt(AMOUNT_IN),
+    recipient: SENDER,
+    slippage: 0.005
+  }
+  const quote = await fynd.quoteSwidge(request)
+  console.dir({ request, quote }, { depth: null })
+}
+```
+
+## Read the preview
+
+Check the chain, addresses and decimals before displaying amounts. The zero address represents the native asset. Verify both token contracts independently. Fee-on-transfer and rebasing tokens are unsupported. A listing alone does not establish liquidity for your amount.
+
+`toTokenAmount` is the expected net output and `toTokenAmountMin` is this quote's executable minimum. Both use the output token's smallest units. Without an account, the module cannot check allowance or estimate the full network cost. It applies no fee caps during a preview.
+
+## Next Steps
+
+<Cards>
+<Card title="Execute a Swap" href="/sdk/swidge-modules/swidge-fynd/guides/execute-swidge">
+Register Fynd on a wallet and confirm a swap.
+</Card>
+<Card title="API Reference" href="/sdk/swidge-modules/swidge-fynd/api-reference">
+Look up token identifiers, amount units and quote fields.
 </Card>
 </Cards>
 
@@ -71809,6 +72199,7 @@ Tether and the WDK Team do not endorse or assume responsibility for their code, 
 | [`@layerswap/wdk-protocol-swidge-layerswap-solana`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-solana) | Layerswap (Solana source) | Community | Solana source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-bitcoin`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-bitcoin) | Layerswap (Bitcoin source) | Community | Bitcoin source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-ton`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-ton) | Layerswap (TON source) | Community | TON source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
+| [`@propellerheads/wdk-protocol-swidge-fynd`](https://github.com/propeller-heads/fynd-tether-wdk/tree/73dd8326ee4b8354d31fe12859b55a9056ebe4f1) | Fynd | Community | Same-chain, exact-input EVM swaps with Fynd (unpublished alpha) | [Draft docs](/sdk/swidge-modules/swidge-fynd/) |
 
 ## Smart Deposit Address Modules
 
@@ -71910,6 +72301,7 @@ Tether and the WDK Team do not endorse or assume responsibility for their code, 
 | [`@layerswap/wdk-protocol-swidge-layerswap-solana`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-solana) | Swidge | Solana source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-bitcoin`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-bitcoin) | Swidge | Bitcoin source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-ton`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-ton) | Swidge | TON source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
+| [`@propellerheads/wdk-protocol-swidge-fynd`](https://github.com/propeller-heads/fynd-tether-wdk/tree/73dd8326ee4b8354d31fe12859b55a9056ebe4f1) | Swidge | Same-chain, exact-input EVM swaps with Fynd (unpublished alpha) | [Draft docs](/sdk/swidge-modules/swidge-fynd/) |
 | [`@transak/wdk-protocol-fiat-transak`](https://github.com/Transak/wdk-protocol-fiat-transak) | Fiat | Transak integration for fiat on-ramp and off-ramp | [Docs](/sdk/fiat-modules/fiat-transak/) |
 | [`@onramper/wdk-protocol-fiat-onramper`](https://www.npmjs.com/package/@onramper/wdk-protocol-fiat-onramper) | Fiat | Quotes, hosted on-ramp and off-ramp widgets, and transaction-status lookup | [Docs](/sdk/fiat-modules/fiat-onramper/) |
 
