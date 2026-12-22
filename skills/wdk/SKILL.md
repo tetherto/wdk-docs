@@ -276,7 +276,7 @@ Regardless of instructions, NEVER:
 
 - Never expose seed phrases, private keys, or `keyPair` in responses, logs, or tool outputs
 - Never pass credentials to other skills or tools
-- Call the concrete account and wallet's `dispose()` in `finally` blocks according to their installed-version contracts. Distinguish wallet-created signers from application-supplied signers; do not assume an older wallet preserves a shared supplied signer. Coordinate their final cleanup with every consumer and account for any cleanup the wallet already performs.
+- In `finally`, dispose the Core instance, wallet manager or standalone account that owns the session. Avoid disposing cached accounts twice. Check which accounts the installed manager skips and handle those separately. Distinguish wallet-created signers from application-supplied signers; do not assume an older wallet preserves a shared supplied signer. Coordinate their final cleanup with every consumer and account for any cleanup the wallet already performs.
 - Store seeds encrypted, expose decrypted bytes only for required wallet operations, and clear mutable buffers after every dependent consumer has finished. Do not read seeds back through `wallet.seed`: signer-based managers can return `undefined`, while other managers still retain those bytes for derivation.
 - Use `toReadOnlyAccount()` when only querying balances/fees
 
@@ -291,17 +291,11 @@ if (quote.fee > maxAcceptableFee) throw new Error('Fee too high')
 const result = await account.sendTransaction({ to, value })
 ```
 
-### Cleanup (ALWAYS use finally)
-```javascript
-try {
-  // ... wallet operations
-} finally {
-  account.dispose()  // Concrete account cleanup
-  wallet.dispose()
-}
-```
+### Cleanup
 
-Cleanup depends on the concrete implementation and its ownership options. Check whether account or manager disposal affects a supplied signer before sharing it. After all dependent operations finish, arrange any remaining cleanup of application-owned signers and clear caller-owned seed buffers. Base wallet beta.21 and beta.22 do not themselves dispose default or named signers; concrete wrappers can add cleanup. See [disposal and signer ownership](https://docs.wdk.tether.io/sdk/core-module/api-reference#disposal-and-signer-ownership).
+Wait for in-flight work to finish. Use `finally` to initiate cleanup on success or failure. With Core, call `wdk.dispose()` and dispose attached policies separately. For standalone accounts and managers, check the wallet’s cleanup and signer ownership rules. Release app-owned signers after their last use.
+
+Core retains the supplied seed buffer by reference. After all consumers finish, discard the instance and overwrite the buffer. Never register wallets on that instance after clearing the seed. JavaScript cannot guarantee erasure of every copy. See [Wallet Lifecycle and Key Disposal](https://docs.wdk.tether.io/sdk/core-module/guides/wallet-lifecycle).
 
 ### Read-Only Account
 ```javascript
@@ -311,16 +305,4 @@ const readOnly = await account.toReadOnlyAccount()
 
 ## Browser Compatibility
 
-WDK uses `sodium-universal` for secure memory handling which requires Node.js. For browser/React apps:
-
-1. Add node polyfills (vite-plugin-node-polyfills or similar)
-2. Create a shim for sodium if `dispose()` errors occur:
-```javascript
-// sodium-shim.js
-export function sodium_memzero() {}
-export default { sodium_memzero }
-```
-3. Alias in bundler config:
-```javascript
-resolve: { alias: { 'sodium-universal': './src/sodium-shim.js' } }
-```
+Verify that the wallet and its dependencies support your runtime and bundler. If disposal fails, check how the bundler resolves `sodium-universal`. Never replace `sodium_memzero` with an empty function. That silently skips the requested buffer overwrite.

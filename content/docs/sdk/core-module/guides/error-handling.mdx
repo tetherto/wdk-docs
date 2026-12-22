@@ -109,91 +109,19 @@ The protocols subpath also exports `AccountRequiredError` and `ReadOnlyAccountRe
 
 ## Memory Management
 
-Call [`dispose()`](/sdk/core-module/api-reference#disposeblockchains) when a session ends to run each selected wallet manager’s cleanup and unregister it. Your application handles any secret material it owns.
+See [Wallet Lifecycle and Key Disposal](/sdk/core-module/guides/wallet-lifecycle) for a complete session example and the limits of JavaScript memory cleanup.
 
 ### Seed Lifecycle
 
-WDK retains the seed you pass to `new WDK(seed)`, including after `dispose()`. If you pass a `Uint8Array`, WDK holds a reference to that buffer. Your application stores, decrypts, and clears its own seed. Release the WDK instance when you finish using it.
-
-Signer cleanup depends on the concrete wallet release. Distinguish a default signer created from a seed and derived account signers from signers your app supplies. Check the installed wallet's behavior before sharing a signer: the base interfaces do not guarantee that disposal preserves supplied signers. Coordinate application-owned signer cleanup after final use, accounting for any cleanup the wallet already performs; see [disposal and signer ownership](/sdk/core-module/api-reference#disposal-and-signer-ownership).
-
-Do not recover the seed through `wallet.seed`. Signer-based managers can return `undefined`, while other managers retain the original bytes for later derivation. Store seeds encrypted in your application and clear decrypted mutable buffers only after their final dependent use, not automatically after construction.
-
-Use this lifecycle for sessions that need explicit cleanup:
-
-1. Decrypt or load the seed into a mutable buffer.
-2. Initialize and use WDK.
-3. Call [`dispose()`](/sdk/core-module/api-reference#disposeblockchains) on the WDK instance.
-4. Zero the seed buffer when no WDK instance or wallet needs it anymore.
-
-```typescript title="Seed lifecycle cleanup"
-import WDK from '@tetherto/wdk'
-import WalletManagerEvm from '@tetherto/wdk-wallet-evm'
-
-type SeedDecrypter = (encryptedSeed: Uint8Array) => Promise<Uint8Array>
-
-async function runWalletSession(
-  encryptedSeed: Uint8Array,
-  decryptSeedBytes: SeedDecrypter
-) {
-  let seedBytes: Uint8Array | undefined
-  let wdk: WDK | undefined
-
-  try {
-    seedBytes = await decryptSeedBytes(encryptedSeed)
-
-    wdk = new WDK(seedBytes)
-      .registerWallet('ethereum', WalletManagerEvm, {
-        provider: 'https://eth.drpc.org'
-      })
-
-    const account = await wdk.getAccount('ethereum', 0)
-    const address = await account.getAddress()
-    return address
-  } finally {
-    try {
-      wdk?.dispose()
-    } finally {
-      seedBytes?.fill(0)
-    }
-  }
-}
-```
-
-In this example, `decryptSeedBytes()` represents your app's secure storage or decryption layer. It should return seed bytes as a `Uint8Array`.
-
-<Callout type="warn">
-[`dispose()`](/sdk/core-module/api-reference#disposeblockchains) calls each selected manager's cleanup and unregisters it. [Dispose attached policies](/sdk/core-module/guides/transaction-policies#dispose-policies) separately. Their installed versions determine signer cleanup; see [disposal and signer ownership](/sdk/core-module/api-reference#disposal-and-signer-ownership). WDK itself does not overwrite the seed argument. Clear caller-owned buffers after all consumers finish; prefer a mutable `Uint8Array` when explicit cleanup is required, because JavaScript strings cannot be reliably zeroed.
-</Callout>
+[Clear the app-owned seed buffer](/sdk/core-module/guides/wallet-lifecycle#end-a-session) only after its last use. Once cleared, discard that WDK instance.
 
 ### Disposing the Instance
 
-You can dispose every registered wallet using [`dispose()`](/sdk/core-module/api-reference):
-
-```typescript title="Dispose WDK"
-function endSession(wdk) {
-  // 1. Delegate cleanup to registered wallets
-  wdk.dispose()
-  
-  // 2. Modify app state to reflect logged-out status
-  // ...
-  
-  console.log('Session ended, wallet cleanup requested.')
-}
-```
+If a wallet manager throws during [`wdk.dispose()`](/sdk/core-module/api-reference#disposeblockchains), cleanup stops before Core unregisters that wallet. Handle the error and check which wallets still need cleanup.
 
 ### Disposing Specific Wallets
 
-You can dispose only the wallets you no longer need using [`dispose()`](/sdk/core-module/api-reference):
-
-```typescript title="Dispose Specific Wallets"
-// Keep the TON wallet registered, but dispose the Ethereum wallet
-wdk.dispose(['ethereum'])
-```
-
-<Callout type="warn">
-**After Disposal:** Once a wallet is disposed, any later call that depends on that wallet registration will fail until you register it again. After you clear a seed buffer, registration can still succeed with the zeroed bytes. Start a new instance with freshly loaded seed material instead.
-</Callout>
+To remove just one wallet, call `wdk.dispose(['ethereum'])` with its registration name. [Dispose of any attached policies](/sdk/core-module/guides/transaction-policies#dispose-policies) separately.
 
 ## Security Best Practices
 

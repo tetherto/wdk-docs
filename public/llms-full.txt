@@ -6156,16 +6156,14 @@ Seed phrases and private keys are the foundation of wallet security in blockchai
 
 ### Seed Lifecycle
 
-WDK uses the seed provided by your app, but it does not decide where the seed is stored or when the seed should be cleared. Treat the seed as app-owned material: decrypt or load it only when needed, use WDK for the wallet session, call [`dispose()`](/sdk/core-module/guides/error-handling#seed-lifecycle), and clear your own seed buffer when the session ends.
-
-If your app needs explicit cleanup, pass seed bytes in a mutable `Uint8Array` where possible. JavaScript strings cannot be reliably zeroed.
+Your app stores and loads the seed. Core retains a reference to any seed buffer you pass in. [End the session](/sdk/core-module/guides/wallet-lifecycle#end-a-session) and overwrite the buffer only after every consumer has finished. JavaScript strings cannot be overwritten in place.
 
 ### Private Keys
 
 - **256-bit numbers**: Cryptographic keys that control wallet funds
 - **Derived from seed**: Generated deterministically from seed phrase
 - **Signing**: Used to sign transactions and prove ownership
-- **Memory safety**: WDK modules can clear private keys they manage with [`dispose()`](/sdk/core-module/guides/error-handling#seed-lifecycle)
+- **Cleanup**: Wallet and signer implementations determine [what disposal can clear](/sdk/core-module/guides/wallet-lifecycle#what-remains-in-memory).
 
 ## Network Types
 
@@ -7786,7 +7784,7 @@ const readOnlyBridge = new Usdt0ProtocolEvm(readOnlyAccount)
 
 You can now call [`quoteBridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#quotebridgeoptions-config) with your route options. The source address needs any allowance and balance required by the route's gas estimate; a read-only account cannot grant that allowance. Calling [`bridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#bridgeoptions-config) on this instance rejects before sending a transaction.
 
-When the signing session ends, clear the directly constructed account's key material:
+After the last signing operation, dispose of the account you created directly:
 
 ```javascript title="Dispose the signing account"
 account.dispose()
@@ -7849,7 +7847,7 @@ Run a standard EVM-to-EVM transfer with [Bridge tokens](/sdk/bridge-modules/brid
 URL: https://docs.wdk.tether.io/sdk/bridge-modules/bridge-usdt0-evm/guides/handle-errors
 Description: Catch bridge failures, interpret messages, and dispose of signing accounts safely.
 
-This guide describes [errors thrown by the bridge](#errors-from-the-bridge-protocol), [how to catch and branch on messages](#catch-and-branch-on-error-messages), and [best practices](#best-practices) for clearing sensitive material from memory.
+This guide describes [errors thrown by the bridge](#errors-from-the-bridge-protocol), [how to catch and branch on messages](#catch-and-branch-on-error-messages), and [best practices](#best-practices) for signing account cleanup.
 
 ## Errors from the bridge protocol
 
@@ -7917,14 +7915,14 @@ Prefer [`quoteBridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#quot
 
 ## Best practices
 
-You can clear private key material from memory when a session ends by calling [`account.dispose()`](/sdk/wallet-modules/wallet-evm/api-reference#dispose-1) on [`WalletAccountEvm`](/sdk/wallet-modules/wallet-evm/api-reference#walletaccountevm), or [`account.dispose()`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#dispose-1) on [`WalletAccountEvmErc4337`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#walletaccountevmerc4337):
+When the signing session ends, call [`account.dispose()`](/sdk/wallet-modules/wallet-evm/api-reference#dispose-1) on [`WalletAccountEvm`](/sdk/wallet-modules/wallet-evm/api-reference#walletaccountevm), or [`account.dispose()`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#dispose-1) on [`WalletAccountEvmErc4337`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#walletaccountevmerc4337):
 
 ```javascript title="Dispose EVM account after use"
 account.dispose()
 ```
 
 <Callout type="warn">
-Call dispose only when you no longer need signing for that account instance. Create a new account object for later sessions.
+Wait for pending operations to finish. Release the bridge and account references after use. Signer cleanup depends on the [installed wallet and its ownership options](/sdk/core-module/api-reference#disposal-and-signer-ownership).
 </Callout>
 
 Combine quoting, fee caps via [`new Usdt0ProtocolEvm(account, config?)`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#constructor), and user-facing validation of `targetChain` and `recipient` to reduce avoidable failures.
@@ -8790,7 +8788,7 @@ const readOnlyBridge = new Usdt0ProtocolSolana(readOnlyAccount)
 
 You can now call [`quoteBridge()`](/sdk/bridge-modules/bridge-usdt0-solana/api-reference#quotebridgeoptions-config). The source address must already hold SOL, because the quote simulates a transaction with that address as the fee payer. Otherwise it fails with `Cannot quote from an unfunded account: fund it with SOL first.` Calling [`bridge()`](/sdk/bridge-modules/bridge-usdt0-solana/api-reference#bridgeoptions-config) on this instance rejects before sending a transaction.
 
-When the signing session ends, clear the directly constructed account's key material:
+After the last signing operation, dispose of the account you created directly:
 
 ```javascript title="Dispose the signing account"
 account.dispose()
@@ -8860,7 +8858,7 @@ Run your first transfer with [Bridge tokens](/sdk/bridge-modules/bridge-usdt0-so
 URL: https://docs.wdk.tether.io/sdk/bridge-modules/bridge-usdt0-solana/guides/handle-errors
 Description: Catch Solana bridge failures, interpret messages, and dispose of signing accounts safely.
 
-This guide describes [errors thrown by the bridge](#errors-from-the-bridge-protocol), [how to catch and branch on them](#catch-and-branch-on-errors), and [best practices](#best-practices) for clearing sensitive material from memory.
+This guide describes [errors thrown by the bridge](#errors-from-the-bridge-protocol), [how to catch and branch on them](#catch-and-branch-on-errors), and [best practices](#best-practices) for signing account cleanup.
 
 ## Errors from the bridge protocol
 
@@ -8924,14 +8922,14 @@ Prefer [`quoteBridge()`](/sdk/bridge-modules/bridge-usdt0-solana/api-reference#q
 
 ## Best practices
 
-You can clear private key material from memory when a session ends by calling `account.dispose()` on [`WalletAccountSolana`](/sdk/wallet-modules/wallet-solana/api-reference#walletaccountsolana) or [`WalletAccountSolanaGasless`](/sdk/wallet-modules/wallet-solana-gasless/api-reference#walletaccountsolanagasless):
+When the signing session ends, call `account.dispose()` on [`WalletAccountSolana`](/sdk/wallet-modules/wallet-solana/api-reference#walletaccountsolana) or [`WalletAccountSolanaGasless`](/sdk/wallet-modules/wallet-solana-gasless/api-reference#walletaccountsolanagasless):
 
 ```javascript title="Dispose Solana account after use"
 account.dispose()
 ```
 
 <Callout type="warn">
-Call dispose only when you no longer need signing for that account instance. Create a new account object for later sessions.
+Wait for pending operations to finish. Release the bridge and account references after use. Signer cleanup depends on the [installed wallet and its ownership options](/sdk/core-module/api-reference#disposal-and-signer-ownership).
 </Callout>
 
 If `waitForTransaction()` times out after a submitted bridge, check the hash before retrying. A timeout does not prove that the transaction failed.
@@ -13075,8 +13073,8 @@ Get started with WDK's API
 <Card title="WDK Core Usage" href="/sdk/core-module/usage">
 Get started with WDK's usage
 </Card>
-<Card title="Seed Lifecycle & Disposal" href="/sdk/core-module/guides/error-handling#seed-lifecycle">
-Learn what `dispose()` clears and how to clean up app-owned seed buffers.
+<Card title="Wallet Lifecycle and Key Disposal" href="/sdk/core-module/guides/wallet-lifecycle">
+Learn when to call `dispose()` and what can remain in memory.
 </Card>
 <Card title="Transaction Policies" href="/sdk/core-module/guides/transaction-policies">
 Allow, deny, and simulate local write operations before execution
@@ -13331,7 +13329,7 @@ For each selected wallet, WDK calls the manager's `dispose()` and unregisters th
 
 WDK retains a reference to the `Uint8Array` passed to `new WDK(seed)`, even after `dispose()`. Clearing that buffer also overwrites the seed WDK would use to register wallets again. At the end of the session, dispose the wallets, release the instance and clear the buffer after its last use. Do not register wallets on that instance after clearing the buffer.
 
-The installed wallet determines which supplied signers survive disposal. Check [disposal and signer ownership](#disposal-and-signer-ownership) and [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle) before sharing signer or seed references.
+The installed wallet determines which supplied signers survive disposal. Check [disposal and signer ownership](#disposal-and-signer-ownership) and [Wallet Lifecycle and Key Disposal](/sdk/core-module/guides/wallet-lifecycle) before sharing signer or seed references.
 
 **Parameters:**
 - `blockchains` (string[], optional): The blockchain identifiers to dispose. Omit this parameter to dispose every registered wallet.
@@ -13584,7 +13582,7 @@ Before sharing a signer, check the concrete wallet's version and cleanup options
 
 The base manager's `dispose()` calls `dispose()` on cached accounts only when `account.keyPair?.privateKey` is present, then clears its account cache. It no longer directly disposes or removes its default or named signers. Concrete managers must provide any additional cleanup for a default signer they create; account implementations determine how derived or supplied signers are handled.
 
-When constructed from a mnemonic or raw seed bytes, the base manager retains seed bytes; with raw `Uint8Array` input, it retains that same buffer. A signer-based manager can consume the seed into a default signer before calling the base constructor, in which case `wallet.seed` is `undefined`. Do not use this getter as seed storage or recovery: store the seed securely in your application and follow [seed lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle).
+When constructed from a mnemonic or raw seed bytes, the base manager retains seed bytes; with raw `Uint8Array` input, it retains that same buffer. A signer-based manager can consume the seed into a default signer before calling the base constructor, in which case `wallet.seed` is `undefined`. Do not use this getter as seed storage or recovery: store the seed securely in your application and follow [the session cleanup steps](/sdk/core-module/guides/wallet-lifecycle#end-a-session).
 
 ### Disposal State In Base Wallet Beta.22
 
@@ -14726,91 +14724,19 @@ The protocols subpath also exports `AccountRequiredError` and `ReadOnlyAccountRe
 
 ## Memory Management
 
-Call [`dispose()`](/sdk/core-module/api-reference#disposeblockchains) when a session ends to run each selected wallet manager’s cleanup and unregister it. Your application handles any secret material it owns.
+See [Wallet Lifecycle and Key Disposal](/sdk/core-module/guides/wallet-lifecycle) for a complete session example and the limits of JavaScript memory cleanup.
 
 ### Seed Lifecycle
 
-WDK retains the seed you pass to `new WDK(seed)`, including after `dispose()`. If you pass a `Uint8Array`, WDK holds a reference to that buffer. Your application stores, decrypts, and clears its own seed. Release the WDK instance when you finish using it.
-
-Signer cleanup depends on the concrete wallet release. Distinguish a default signer created from a seed and derived account signers from signers your app supplies. Check the installed wallet's behavior before sharing a signer: the base interfaces do not guarantee that disposal preserves supplied signers. Coordinate application-owned signer cleanup after final use, accounting for any cleanup the wallet already performs; see [disposal and signer ownership](/sdk/core-module/api-reference#disposal-and-signer-ownership).
-
-Do not recover the seed through `wallet.seed`. Signer-based managers can return `undefined`, while other managers retain the original bytes for later derivation. Store seeds encrypted in your application and clear decrypted mutable buffers only after their final dependent use, not automatically after construction.
-
-Use this lifecycle for sessions that need explicit cleanup:
-
-1. Decrypt or load the seed into a mutable buffer.
-2. Initialize and use WDK.
-3. Call [`dispose()`](/sdk/core-module/api-reference#disposeblockchains) on the WDK instance.
-4. Zero the seed buffer when no WDK instance or wallet needs it anymore.
-
-```typescript title="Seed lifecycle cleanup"
-import WDK from '@tetherto/wdk'
-import WalletManagerEvm from '@tetherto/wdk-wallet-evm'
-
-type SeedDecrypter = (encryptedSeed: Uint8Array) => Promise<Uint8Array>
-
-async function runWalletSession(
-  encryptedSeed: Uint8Array,
-  decryptSeedBytes: SeedDecrypter
-) {
-  let seedBytes: Uint8Array | undefined
-  let wdk: WDK | undefined
-
-  try {
-    seedBytes = await decryptSeedBytes(encryptedSeed)
-
-    wdk = new WDK(seedBytes)
-      .registerWallet('ethereum', WalletManagerEvm, {
-        provider: 'https://eth.drpc.org'
-      })
-
-    const account = await wdk.getAccount('ethereum', 0)
-    const address = await account.getAddress()
-    return address
-  } finally {
-    try {
-      wdk?.dispose()
-    } finally {
-      seedBytes?.fill(0)
-    }
-  }
-}
-```
-
-In this example, `decryptSeedBytes()` represents your app's secure storage or decryption layer. It should return seed bytes as a `Uint8Array`.
-
-<Callout type="warn">
-[`dispose()`](/sdk/core-module/api-reference#disposeblockchains) calls each selected manager's cleanup and unregisters it. [Dispose attached policies](/sdk/core-module/guides/transaction-policies#dispose-policies) separately. Their installed versions determine signer cleanup; see [disposal and signer ownership](/sdk/core-module/api-reference#disposal-and-signer-ownership). WDK itself does not overwrite the seed argument. Clear caller-owned buffers after all consumers finish; prefer a mutable `Uint8Array` when explicit cleanup is required, because JavaScript strings cannot be reliably zeroed.
-</Callout>
+[Clear the app-owned seed buffer](/sdk/core-module/guides/wallet-lifecycle#end-a-session) only after its last use. Once cleared, discard that WDK instance.
 
 ### Disposing the Instance
 
-You can dispose every registered wallet using [`dispose()`](/sdk/core-module/api-reference):
-
-```typescript title="Dispose WDK"
-function endSession(wdk) {
-  // 1. Delegate cleanup to registered wallets
-  wdk.dispose()
-
-  // 2. Modify app state to reflect logged-out status
-  // ...
-
-  console.log('Session ended, wallet cleanup requested.')
-}
-```
+If a wallet manager throws during [`wdk.dispose()`](/sdk/core-module/api-reference#disposeblockchains), cleanup stops before Core unregisters that wallet. Handle the error and check which wallets still need cleanup.
 
 ### Disposing Specific Wallets
 
-You can dispose only the wallets you no longer need using [`dispose()`](/sdk/core-module/api-reference):
-
-```typescript title="Dispose Specific Wallets"
-// Keep the TON wallet registered, but dispose the Ethereum wallet
-wdk.dispose(['ethereum'])
-```
-
-<Callout type="warn">
-**After Disposal:** Once a wallet is disposed, any later call that depends on that wallet registration will fail until you register it again. After you clear a seed buffer, registration can still succeed with the zeroed bytes. Start a new instance with freshly loaded seed material instead.
-</Callout>
+To remove just one wallet, call `wdk.dispose(['ethereum'])` with its registration name. [Dispose of any attached policies](/sdk/core-module/guides/transaction-policies#dispose-policies) separately.
 
 ## Security Best Practices
 
@@ -14885,8 +14811,6 @@ const wdk = new WDK(seedPhrase)
 **Secure the Seed Phrase:** You must securely store this seed phrase immediately. If it is lost, the user will permanently lose access to their funds.
 </Callout>
 
-For cleanup expectations when a wallet session ends, see [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle).
-
 #### Restore an Existing Wallet
 
 If a user already has a seed phrase (e.g., from a previous session or another wallet), you can pass it directly to the constructor.
@@ -14898,7 +14822,7 @@ const existingSeed = 'witch collapse practice feed shame open despair creek road
 const wdk = new WDK(existingSeed)
 ```
 
-For cleanup expectations when a wallet session ends, see [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle).
+When the session ends, [dispose the wallets and release the seed](/sdk/core-module/guides/wallet-lifecycle). JavaScript strings cannot be overwritten in place.
 
 ## Next Steps
 
@@ -15844,6 +15768,84 @@ For more complex interactions like swapping tokens or bridging assets, learn how
 
 ***
 
+## Wallet Lifecycle and Key Disposal
+URL: https://docs.wdk.tether.io/sdk/core-module/guides/wallet-lifecycle
+Description: End a WDK wallet session, clear app-owned seed buffers and decide when to keep signing keys outside JavaScript.
+
+In a software wallet, your app decides how long a session lasts. Keep the WDK instance open while you need its accounts. Once all operations finish, call `wdk.dispose()` and clear any app-owned seed buffer after its last use.
+
+<Callout type="info">
+**Limits of cleanup.** Core calls each selected wallet manager’s cleanup method and unregisters the wallet when the call returns. JavaScript libraries and the runtime may hold other copies of key material. Neither disposal nor overwriting a buffer guarantees that every copy has been erased from memory.
+</Callout>
+
+## Start a session
+
+Keep the recovery material in secure storage. Load it only when needed. Do not rely on `wallet.seed` for recovery. Some managers create a signer and return `undefined` for that property.
+
+If you pass a `Uint8Array` to `new WDK(seed)`, Core keeps a reference to that buffer, even after disposal. Keep it intact until every consumer has finished. Clearing it early can cause a later wallet registration to succeed using the zeroed bytes.
+
+## While the wallet is in use
+
+Keep decrypted keys out of logs, analytics and crash reports. A debugger or heap snapshot can expose secrets while the app is running. Stop accepting new wallet requests when the user locks the wallet or signs out, then wait for outstanding operations to settle.
+
+## End a session
+
+This example uses `@tetherto/wdk@1.0.0-beta.24` and `@tetherto/wdk-wallet-evm@1.0.0-beta.29`. Supply a function that decrypts a fresh, writable buffer of raw seed bytes for this session alone. Reading the address requires no network call.
+
+```typescript title="Read an address and end the session"
+import WDK from '@tetherto/wdk'
+import WalletManagerEvm from '@tetherto/wdk-wallet-evm'
+
+export async function readAddress(loadSeed: () => Promise<Uint8Array>) {
+  const seed = await loadSeed()
+  try {
+    const wdk = new WDK(seed)
+    try {
+      wdk.registerWallet('ethereum', WalletManagerEvm, {})
+      const account = await wdk.getAccount('ethereum', 0)
+      return await account.getAddress()
+    } finally {
+      wdk.dispose()
+    }
+  } finally {
+    seed.fill(0)
+  }
+}
+```
+
+In this example, the EVM manager disposes the default signer it created from the seed. That signer overwrites its own private-key buffer. The app still owns the original seed.
+
+The inner `finally` runs after the address lookup settles. The outer `finally` overwrites the session buffer even if initialization or disposal throws. Let the account and WDK instance go out of scope. For the next session, reload the seed and create a new instance.
+
+- **Remove one wallet.** Use `wdk.dispose(['ethereum'])` to unregister only that wallet. Keep the seed intact for other wallets and future registrations on this instance.
+- **Handle cleanup errors.** If a manager throws, Core stops. Earlier removals stand, the failing wallet stays registered and later wallets have not been processed. Treat the session as closed to new work and handle the remaining cleanup.
+- **If you use policies**, [dispose of the policy plugin separately](/sdk/core-module/guides/transaction-policies#dispose-policies). Disposal does not cancel an evaluation already in progress.
+
+## What remains in memory
+
+`seed.fill(0)` overwrites the bytes visible through that view. Other views of the same bytes see the change. Independent copies, including values created by a library, can remain in the JavaScript heap. JavaScript strings are immutable, so you cannot overwrite a mnemonic string this way. The runtime decides whether and when to reclaim unreachable data. See [JavaScript memory management](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Memory_management) and the [ethers notes on released data](https://docs.ethers.org/v5/concepts/security/).
+
+## Keep signing keys outside JavaScript
+
+If signing keys must stay outside JavaScript, use a compatible signer that handles secrets and signs outside the runtime. For example, a hardware wallet can sign on the device. For an MPC integration, check where each key share is generated, stored and used. A custom signer alone does not guarantee isolation.
+
+The Core constructor takes a seed. For an [EVM signer](/sdk/wallet-modules/wallet-evm/api-reference#evm-signers), pass a derivable signer to `new WalletManagerEvm(signer)` or a fixed signer to `new WalletAccountEvm(signer)`. Accounts created directly this way bypass Core middleware and its attached policies.
+
+Check the installed wallet's [signer ownership rules](/sdk/core-module/api-reference#disposal-and-signer-ownership) before sharing a signer. In EVM beta.29, the manager skips cached accounts that expose no private key. Dispose those accounts explicitly. Clean up app-owned signers after their last use.
+
+## Next Steps
+
+- Check [which wallets Core unregisters](/sdk/core-module/api-reference#disposeblockchains).
+- Review [EVM signer cleanup options](/sdk/wallet-modules/wallet-evm/configuration#signer-migration).
+
+***
+
+## Need Help?
+
+<SupportCards />
+
+***
+
 ## Register Wallets
 URL: https://docs.wdk.tether.io/sdk/core-module/guides/wallet-registration
 Description: Learn how to register wallet modules for different blockchains.
@@ -15948,8 +15950,11 @@ Register and access protocol providers from wallet accounts.
 <Card title="Configure Middleware" href="/sdk/core-module/guides/middleware">
 Add logging and failover protection.
 </Card>
-<Card title="Error Handling & Seed Lifecycle" href="/sdk/core-module/guides/error-handling">
-Handle errors, dispose wallets, and clean up app-owned seed buffers.
+<Card title="Wallet Lifecycle and Key Disposal" href="/sdk/core-module/guides/wallet-lifecycle">
+End a session and clean up app-owned seed buffers.
+</Card>
+<Card title="Error Handling" href="/sdk/core-module/guides/error-handling">
+Handle registration, provider and protocol errors.
 </Card>
 </Cards>
 
@@ -18494,7 +18499,7 @@ const seedPhrase = WDK.getRandomSeedPhrase(24)
 const wdk = new WDK(seedPhrase)
 ```
 
-For production seed cleanup, see [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle).
+For session cleanup and its limits, see [Wallet Lifecycle and Key Disposal](/sdk/core-module/guides/wallet-lifecycle).
 
 **2. Wallet Module Registration**
 
@@ -28255,71 +28260,65 @@ The package documents the swap endpoint as rate-limited to one request per secon
 
 ## Set up a Bitcoin source account
 
-Create a Bitcoin account with [`WalletManagerBtc`](/sdk/wallet-modules/wallet-btc/api-reference) from `@tetherto/wdk-wallet-btc` and an Electrum client:
+Configure the Bitcoin wallet with [`WalletManagerBtc`](/sdk/wallet-modules/wallet-btc/api-reference) from `@tetherto/wdk-wallet-btc` and an Electrum client:
 
-```javascript title="Create a Bitcoin account"
-import WalletManagerBtc, { ElectrumTls } from '@tetherto/wdk-wallet-btc'
+```javascript title="Create a Bitcoin wallet"
+import WalletManagerBtc from '@tetherto/wdk-wallet-btc'
 
 const seedPhrase = process.env.WDK_SEED_PHRASE
 if (!seedPhrase) throw new Error('WDK_SEED_PHRASE is required')
 
-const client = new ElectrumTls({
-  host: 'electrum.blockstream.info',
-  port: 50002
-})
-
 const wallet = new WalletManagerBtc(seedPhrase, {
-  client,
+  client: {
+    type: 'electrum',
+    clientConfig: { host: 'electrum.blockstream.info', port: 50002, protocol: 'tls' }
+  },
   network: 'bitcoin',
   transactionMaxFee: 10_000n
 })
-
-const bitcoinAccount = await wallet.getAccount(0)
 ```
 
-The public TLS endpoint is suitable for development and testing. For production, use your own Fulcrum server as described in [Electrum server configuration](/sdk/wallet-modules/wallet-btc/configuration#electrum-server-configuration). Choose an application-specific `transactionMaxFee` in satoshis; Symbiosis provider fee caps do not constrain this Bitcoin network fee.
+The public TLS endpoint is suitable for development and testing. For production, use your own Fulcrum server as described in [Electrum server configuration](/sdk/wallet-modules/wallet-btc/configuration#electrum-server-configuration). Choose an application-specific `transactionMaxFee` in satoshis. Symbiosis provider fee caps do not constrain this Bitcoin network fee.
 
 ## Configure a refund address
 
-Set a Bitcoin refund address on the provider so the provider can return funds if the route cannot complete:
+Choose a Bitcoin address your wallet controls so the provider can return funds if the route cannot complete.
 
-```javascript title="Provider with a refund address"
+```javascript title="Bitcoin refund address"
 import SymbiosisProtocol from '@symbiosis-finance/wdk-protocol-swidge-symbiosis'
 
-const symbiosis = new SymbiosisProtocol(bitcoinAccount, {
-  chain: 'Bitcoin',
-  refundAddress: 'bc1qRefund...'
-})
+const refundAddress = 'bc1qRefund...'
 ```
 
 `options.refundAddress` overrides the constructor default for one request. The module forwards the value without validating its format or chain, so validate it in the host application and make sure the wallet controls it.
 
 ## Execute the route
 
-Use the token symbol `BTC` as the source token and a destination recipient in the destination chain's address format:
+Replace the refund address and recipient placeholders with your wallet's Bitcoin refund address and the intended Arbitrum One recipient. Implement `confirmRoute` in your app to show the route, the quote, the 2% slippage setting and both addresses and return `true` only after user approval. The provider builds a fresh route at execution, so the quoted output can change.
 
 ```javascript title="Bitcoin to Arbitrum WETH"
 const ARBITRUM_WETH = '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1'
 
-const quote = await symbiosis.quoteSwidge({
+const route = {
   fromToken: 'BTC',
   toToken: ARBITRUM_WETH,
   toChain: 'Arbitrum One',
   recipient: '0xRecipient...',
-  fromTokenAmount: 50_000n
-})
-
-// Show the quote, recipient, and refund address to the user, then:
+  fromTokenAmount: 50_000n,
+  slippage: 0.02
+}
 
 try {
-  const result = await symbiosis.swidge({
-    fromToken: 'BTC',
-    toToken: ARBITRUM_WETH,
-    toChain: 'Arbitrum One',
-    recipient: '0xRecipient...',
-    fromTokenAmount: 50_000n
+  const bitcoinAccount = await wallet.getAccount(0)
+  const symbiosis = new SymbiosisProtocol(bitcoinAccount, {
+    chain: 'Bitcoin',
+    refundAddress
   })
-
+  const quote = await symbiosis.quoteSwidge(route)
+  if ((await confirmRoute(quote, { ...route }, refundAddress)) !== true) {
+    throw new Error('Route not confirmed')
+  }
+  const result = await symbiosis.swidge(route)
   console.log('Operation ID:', result.id)
   console.log('Deposit transfer hash:', result.hash)
 } finally {
@@ -28327,7 +28326,9 @@ try {
 }
 ```
 
-`fromTokenAmount` is in satoshis: `50_000n` is 0.0005 BTC. The returned ID embeds the Bitcoin transaction hash and works with [`getSwidgeStatus()`](/sdk/swidge-modules/swidge-symbiosis/api-reference#getswidgestatusid-options) like any other route; a route the provider cannot complete resolves to `refunded` at the configured refund address. `wallet.dispose()` clears derived keys and closes the Electrum connection after the source broadcast attempt.
+`fromTokenAmount` is in satoshis: `50_000n` is 0.0005 BTC. The returned ID embeds the Bitcoin transaction hash and works with [`getSwidgeStatus()`](/sdk/swidge-modules/swidge-symbiosis/api-reference#getswidgestatusid-options) to track settlement or a refund.
+
+The manager creates the Electrum client from the descriptor above. `wallet.dispose()` initiates connection closure and account cleanup. If you supply a client instance instead, close it yourself after its last use.
 
 Bridging **to** Bitcoin needs no special handling: execute from the source chain's account as usual and pass a Bitcoin `recipient`.
 
@@ -28380,7 +28381,7 @@ const account = new WalletAccountEvm(seedPhrase, "0'/0/0", {
 
 `transactionMaxFee` caps the EVM wallet transaction fee in wei. Choose a limit appropriate for the source network and your application; Symbiosis provider fee caps do not constrain this chain fee.
 
-Dispose the account in a `finally` block when the flow ends so key material is cleared from memory.
+After the account’s last use, call `account.dispose()` in a `finally` block. This EVM wallet version overwrites the account’s private key buffer. The mnemonic string and other copies [can remain in memory](/sdk/core-module/guides/wallet-lifecycle#what-remains-in-memory).
 
 ## Instantiate the provider
 
@@ -28519,7 +28520,7 @@ API requests time out after 30 seconds by default (`timeoutMs`), and the module 
 
 ## Dispose signing accounts
 
-Clear key material when the flow ends, including on the error paths:
+Run account cleanup after the last signing operation, including on error paths:
 
 ```javascript title="Dispose in finally"
 try {
@@ -29222,7 +29223,7 @@ new WalletManagerAptos(
 | `getAccount(index?)` | Returns the account at `m/44'/637'/index'/0'/0'`. | `Promise<WalletAccountAptos>` |
 | `getAccountByPath(path)` | Returns an account at a relative path with three hardened indexes. Leading zeros are normalized before cache lookup. | `Promise<WalletAccountAptos>` |
 | `getFeeRates()` | Returns Aptos fee rates in octas per gas unit. | `Promise<FeeRates>` |
-| `dispose()` | Initiates cleanup of cached accounts and signers and clears their manager caches. It does not erase the manager's `seed` buffer. | `void` |
+| `dispose()` | Disposes cached accounts that expose a private key and clears the cache. The manager retains its `seed` buffer. | `void` |
 
 ## WalletAccountAptos
 
@@ -29544,7 +29545,7 @@ For a positive simulated gas unit price, the wallet also reduces the signed tran
 - Use trusted fullnode endpoints for production wallets.
 - Keep a supplied `chainId` consistent with every configured fullnode.
 - Set fee limits for native and fungible asset operations. Review quotes separately from the fee checks performed when signing.
-- Call `dispose()` on accounts and managers when they are no longer needed, but do not treat manager disposal as seed zeroization. The manager clears cached accounts and signers while retaining the manager's original `seed` buffer; release every manager and seed reference, and use a stronger isolation boundary when memory reclamation is required.
+- Call `dispose()` on accounts and managers when they are no longer needed, but do not treat manager disposal as seed zeroization. The manager retains its original `seed` buffer. Release the manager and [clear app-owned seed bytes](/sdk/core-module/guides/wallet-lifecycle#end-a-session) after their last use.
 
 <Cards>
 <Card title="Usage" href="/sdk/wallet-modules/wallet-aptos/usage">
@@ -29749,7 +29750,7 @@ account.dispose()
 wallet.dispose()
 ```
 
-`account.dispose()` initiates the cleanup process and clears the writable account's internal private-key buffer. `wallet.dispose()` initiates cleanup of cached accounts and signers, but leaves the manager's original `seed` buffer allocated and readable. For stronger cleanup, drop every reference to the manager and its input seed; keep seed-handling work isolated in a short-lived process or equivalent boundary when your threat model requires memory reclamation.
+`account.dispose()` initiates the cleanup process and clears the writable account's internal private-key buffer. `wallet.dispose()` initiates cached account cleanup and leaves the manager's original `seed` buffer allocated and readable. For stronger cleanup, drop every reference to the manager and its input seed; keep seed-handling work isolated in a short-lived process or equivalent boundary when your threat model requires memory reclamation.
 
 <Cards>
 <Card title="Configuration" href="/sdk/wallet-modules/wallet-aptos/configuration">
@@ -29949,7 +29950,7 @@ console.log('Fast fee rate:', feeRates.fast, 'sat/vB')
 ```
 
 ##### `dispose()`
-Disposes all wallet accounts, clears sensitive data from memory, and closes internal Electrum connections.
+Requests closure of internally created Electrum clients, then disposes cached accounts that expose a private key and clears the cache. The manager retains its seed. Close any client instances your app supplied separately.
 
 **Returns:** `void`
 
@@ -30245,14 +30246,13 @@ const balance = await readOnlyAccount.getBalance()
 ```
 
 ##### `dispose()`
-Disposes the wallet account, securely erasing the private key from memory and closing the Electrum connection.
+Overwrites the account and master node private key and chain code buffers. The account requests closure of Electrum clients it created. See [what can remain in memory](/sdk/core-module/guides/wallet-lifecycle#what-remains-in-memory).
 
 **Returns:** `void`
 
 **Example:**
 ```javascript
 account.dispose()
-// Private key is now securely wiped from memory
 ```
 
 #### Properties
@@ -30292,7 +30292,7 @@ new WalletAccountReadOnlyBtc(address, config)
 | `waitForTransaction(hash, options?)` | Waits for `confirmed` or `final` finality | `Promise<TransactionReceipt & BtcTransactionDetails>` |
 | `getMaxSpendable()` | Returns the maximum spendable amount | `Promise<BtcMaxSpendableResult>` |
 | `verify(message, signature)` | Verifies a message signature | `Promise<boolean>` |
-| `dispose()` | Closes any internal Electrum connection | `void` |
+| `dispose()` | Requests closure of internally created Electrum clients | `void` |
 
 ##### `getAddress()`
 Returns the account's Bitcoin address.
@@ -30391,7 +30391,7 @@ console.log('Signature valid:', isValid)
 ```
 
 ##### `dispose()`
-Closes any internal Electrum connection owned by this account. If a [`client`](/sdk/wallet-modules/wallet-btc/configuration#client) was provided via config, the connection is left open (the caller manages its lifecycle).
+Requests closure of clients created by the account from connection options. If you supplied a [client instance](/sdk/wallet-modules/wallet-btc/configuration#client), your app closes it.
 
 **Returns:** `void`
 
@@ -31137,13 +31137,18 @@ const wallet = new WalletManagerBtc(seedPhrase, {
   bip: 84 // Native SegWit (default)
 })
 
-// Get accounts (inherit configuration from manager)
-const account0 = await wallet.getAccount(0)
-const account1 = await wallet.getAccount(1)
-const customAccount = await wallet.getAccountByPath("0'/0/5")
-
-// Clean up when done
-wallet.dispose()
+try {
+  const account0 = await wallet.getAccount(0)
+  const account1 = await wallet.getAccount(1)
+  const customAccount = await wallet.getAccountByPath("0'/0/5")
+} finally {
+  try {
+    wallet.dispose()
+  } finally {
+    // The app supplied this client and owns its connection.
+    await client.close()
+  }
+}
 ```
 
 ## Performance Considerations
@@ -31556,24 +31561,18 @@ Set [`transactionMaxFee`](/sdk/wallet-modules/wallet-btc/configuration#transacti
 
 ### Dispose of Sensitive Data
 
-For security, clear sensitive data from memory when a session is complete. Use [`account.dispose()`](/sdk/wallet-modules/wallet-btc/api-reference) and [`wallet.dispose()`](/sdk/wallet-modules/wallet-btc/api-reference) to securely wipe private keys:
+After the last operation, call [`wallet.dispose()`](/sdk/wallet-modules/wallet-btc/api-reference#dispose) for a manager and its cached accounts. For a standalone account, call [`account.dispose()`](/sdk/wallet-modules/wallet-btc/api-reference#dispose-1) once. Repeated account disposal can throw.
 
-```javascript title="Dispose Resources"
+```javascript title="Finish a manager-owned session"
 try {
-  const result = await account.sendTransaction({
-    to: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh',
-    value: 100000n
-  })
-  console.log('Transaction hash:', result.hash)
+  const account = await wallet.getAccount(0)
+  await account.getBalance()
 } finally {
-  account.dispose()
   wallet.dispose()
 }
 ```
 
-<Callout type="warn">
-Always call [`dispose()`](/sdk/wallet-modules/wallet-btc/api-reference) when finished with accounts. Private keys are securely wiped from memory using `sodium_memzero`. Electrum connections are automatically closed. Disposal is irreversible.
-</Callout>
+Close any Electrum client instances your app supplied. The manager retains its seed. Follow the [seed cleanup steps](/sdk/core-module/guides/wallet-lifecycle#end-a-session) after all consumers finish.
 
 ***
 
@@ -47051,7 +47050,7 @@ const wallet = new WalletManagerTonGasless(seedPhrase, {
 | `getAccount(index)` | Returns a gasless wallet account at the specified index | `Promise\<WalletAccountTonGasless\>` |
 | `getAccountByPath(path)` | Returns a gasless wallet account at the specified BIP-44 derivation path | `Promise\<WalletAccountTonGasless\>` |
 | `getFeeRates()` | Returns fee rates from the mainnet TON API configuration | `Promise\<{normal: bigint, fast: bigint}\>` |
-| `dispose()` | Initiates cleanup of cached accounts and signers; the manager seed remains in memory | `void` |
+| `dispose()` | Initiates cached account cleanup and retains the manager seed | `void` |
 
 ##### `getAccount(index)`
 Returns a gasless wallet account at the specified index. Index `n` derives the account at `m/44'/607'/n'`.
@@ -47094,7 +47093,7 @@ console.log('Fast fee rate:', feeRates.fast)
 ```
 
 ##### `dispose()`
-Disposes cached wallet accounts and signers, clearing their derived private keys. In the current beta, this method does not zero or unset the wallet manager's seed bytes.
+Calls `dispose()` on cached accounts that expose a private key, then clears the account cache. The manager retains its seed bytes.
 
 **Example:**
 ```javascript
@@ -47359,7 +47358,7 @@ const readOnlyAccount = await account.toReadOnlyAccount()
 ```
 
 ##### `dispose()`
-Disposes the wallet account, clearing private keys from memory.
+Overwrites the TON account's secret key buffer and removes the account’s reference to it. See [what can remain in memory](/sdk/core-module/guides/wallet-lifecycle#what-remains-in-memory).
 
 **Example:**
 ```javascript
@@ -48187,17 +48186,9 @@ console.log('Fast fee rate:', feeRates.fast, 'nanotons')
 
 ### Dispose Derived Account Keys
 
-Call [`dispose()`](/sdk/wallet-modules/wallet-ton-gasless/api-reference#dispose-1) on accounts and wallet managers to clear cached accounts' derived private keys when they are no longer needed:
+Use [`wallet.dispose()`](/sdk/wallet-modules/wallet-ton-gasless/api-reference#dispose) for accounts cached by a manager. For a standalone account, call `account.dispose()` after its last use. Run cleanup in a `finally` block so it also runs on errors.
 
-```javascript title="Memory Cleanup"
-account.dispose()
-
-wallet.dispose()
-```
-
-<Callout type="warn">
-Call [`dispose()`](/sdk/wallet-modules/wallet-ton-gasless/api-reference#dispose-1) in a `finally` block or cleanup handler so derived account keys are cleared even if an error occurs. In the current beta, `wallet.dispose()` does not zero or unset `wallet.seed`; manage the seed lifecycle separately and release all manager references when finished.
-</Callout>
+The manager retains its seed. Release manager references and [clear any app-owned seed buffer](/sdk/core-module/guides/wallet-lifecycle#end-a-session) after all consumers finish.
 
 ***
 
@@ -48613,7 +48604,7 @@ const wallet = new WalletManagerTon(seedPhrase, {
 | `getAccount(index)` | Returns a wallet account at the specified index | `Promise\<WalletAccountTon\>` |
 | `getAccountByPath(path)` | Returns a wallet account at the specified BIP-44 derivation path | `Promise\<WalletAccountTon\>` |
 | `getFeeRates()` | Returns fee rates from the mainnet TON API configuration | `Promise\<{normal: bigint, fast: bigint}\>` |
-| `dispose()` | Initiates cleanup of cached accounts and signers; the manager seed remains in memory | `void` |
+| `dispose()` | Initiates cached account cleanup and retains the manager seed | `void` |
 
 
 ##### `getAccount(index)`
@@ -48655,7 +48646,7 @@ console.log('Fast fee rate:', feeRates.fast, 'nanotons')
 ```
 
 ##### `dispose()`
-Disposes cached wallet accounts and signers, clearing their derived private keys. In the current beta, this method does not zero or unset the wallet manager's seed bytes.
+Calls `dispose()` on cached accounts that expose a private key, then clears the account cache. The manager retains its seed bytes.
 
 **Example:**
 ```javascript
@@ -48982,7 +48973,7 @@ const address = await readOnlyAccount.getAddress()
 ```
 
 ##### `dispose()`
-Disposes the wallet account, clearing private keys from memory.
+Overwrites the TON account's secret key buffer and removes the account’s reference to it. See [what can remain in memory](/sdk/core-module/guides/wallet-lifecycle#what-remains-in-memory).
 
 **Example:**
 ```javascript
@@ -49753,17 +49744,9 @@ console.log('Fast fee rate:', feeRates.fast, 'nanotons')
 
 ### Dispose Derived Account Keys
 
-Call [`dispose()`](/sdk/wallet-modules/wallet-ton/api-reference) on accounts and wallet managers to clear cached accounts' derived private keys when they are no longer needed:
+Use [`wallet.dispose()`](/sdk/wallet-modules/wallet-ton/api-reference#dispose) for accounts cached by a manager. For a standalone account, call `account.dispose()` after its last use. Run cleanup in a `finally` block so it also runs on errors.
 
-```javascript title="Memory Cleanup"
-account.dispose()
-
-wallet.dispose()
-```
-
-<Callout type="warn">
-Call [`dispose()`](/sdk/wallet-modules/wallet-ton/api-reference) in a `finally` block or cleanup handler so derived account keys are cleared even if an error occurs. In the current beta, `wallet.dispose()` does not zero or unset `wallet.seed`; manage the seed lifecycle separately and release all manager references when finished.
-</Callout>
+The manager retains its seed. Release manager references and [clear any app-owned seed buffer](/sdk/core-module/guides/wallet-lifecycle#end-a-session) after all consumers finish.
 
 ***
 
@@ -51548,17 +51531,9 @@ console.log('Fast fee rate:', feeRates.fast, 'sun')
 
 ### Dispose of Sensitive Data
 
-Call [`dispose()`](/sdk/wallet-modules/wallet-tron-gasfree/api-reference) on accounts and wallet managers to clear private keys and sensitive data from memory when they are no longer needed:
+After the last operation, call [`account.dispose()`](/sdk/wallet-modules/wallet-tron-gasfree/api-reference#dispose-1) on retained accounts and [`wallet.dispose()`](/sdk/wallet-modules/wallet-tron-gasfree/api-reference#dispose) on the manager. Use `finally` so cleanup also runs on errors.
 
-```javascript title="Memory Cleanup"
-account.dispose()
-
-wallet.dispose()
-```
-
-<Callout type="warn">
-Always call [`dispose()`](/sdk/wallet-modules/wallet-tron-gasfree/api-reference) in a `finally` block or cleanup handler to ensure sensitive data is cleared even if an error occurs.
-</Callout>
+The account disposes a signer it owns. If you supplied the signer, your app remains responsible for it unless you set `shouldWipeSignerOnDisposal` to `true`. Check [signer ownership](/sdk/core-module/api-reference#disposal-and-signer-ownership) before sharing a signer.
 
 ***
 
@@ -56098,7 +56073,7 @@ console.log('Generated seed phrase:', seedPhrase)
 ```
 
 <Callout type="warn">
-For production apps, never log a real user seed phrase. This quickstart prints a generated phrase only so you can see the demo flow. For cleanup expectations, see [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle).
+For production apps, never log a real user seed phrase. This quickstart prints a generated phrase only so you can see the demo flow. See [Wallet Lifecycle and Key Disposal](/sdk/core-module/guides/wallet-lifecycle) before handling real seed material.
 </Callout>
 
 Now, let's register wallets for different blockchains:
