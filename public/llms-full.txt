@@ -4500,7 +4500,7 @@ Stay up to date with the latest improvements, new features, and bug fixes across
 
 **Changes**
 
-- **wdk-core** ([v1.0.0-beta.24](https://github.com/tetherto/wdk/releases/tag/v1.0.0-beta.24)): Migrate the Bare entry point to `bare-wdk-runtime` and depend on base wallet beta.28 or a compatible version. Clarify that [`dispose()`](/sdk/core-module/api-reference#disposeblockchains) unregisters wallets and leaves the Core seed available for re-registration.
+- **wdk-core** ([v1.0.0-beta.24](https://github.com/tetherto/wdk/releases/tag/v1.0.0-beta.24)): Migrate the Bare entry point to `bare-wdk-runtime` and depend on base wallet beta.28 or a compatible version. Clarify that [`dispose()`](/sdk/core-module/api-reference#disposeblockchains) unregisters wallets and retains the original seed. If you supplied a byte buffer, register wallets again on that instance only while the buffer is intact.
 - **wdk-wallet** ([v1.0.0-beta.28](https://github.com/tetherto/wdk-wallet/releases/tag/v1.0.0-beta.28)): Migrate the Bare entry point to `bare-wdk-runtime`.
 - **wallet-evm** ([v1.0.0-beta.29](https://github.com/tetherto/wdk-wallet-evm/releases/tag/v1.0.0-beta.29)): Use `bare-wdk-runtime` for Bare and update the bundled base wallet to beta.28.
 - **wallet-solana** ([v1.0.0-beta.23](https://github.com/tetherto/wdk-wallet-solana/releases/tag/v1.0.0-beta.23)): Switch the Bare entry point to `bare-wdk-runtime` and update the base wallet dependency.
@@ -13169,7 +13169,7 @@ Registers a new wallet manager for a specific blockchain.
 
 **Returns:** `WDK` - The WDK instance (supports method chaining)
 
-**Throws:** Error if a wallet is already registered for the same blockchain. Call `dispose([blockchain])` before registering a replacement wallet for that blockchain.
+**Throws:** Error if a wallet is already registered for the same blockchain. Call [`dispose([blockchain])`](#disposeblockchains) before registering a replacement wallet for that blockchain. Reuse the instance only if its seed is intact.
 
 **Example:**
 ```javascript title="Register Wallets"
@@ -13329,7 +13329,9 @@ Disposes all registered wallets when called without arguments, or only the walle
 
 For each selected wallet, WDK calls the manager's `dispose()` and unregisters the wallet. A later account lookup fails until a wallet is registered again. If manager cleanup throws, the error propagates before that wallet is unregistered. Dispose [attached policies](/sdk/core-module/guides/transaction-policies#dispose-policies) separately.
 
-Signer cleanup follows the installed concrete wallet's ownership behavior; the base contract alone does not establish which supplied signers survive disposal. WDK keeps the seed passed to `new WDK(seed)` so the instance can register wallets again. Dispose the wallets and release the instance when the session ends. Clear mutable seed buffers after their final use. See [disposal and signer ownership](#disposal-and-signer-ownership) and [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle) before sharing signer or seed references.
+WDK retains a reference to the `Uint8Array` passed to `new WDK(seed)`, even after `dispose()`. Clearing that buffer also overwrites the seed WDK would use to register wallets again. At the end of the session, dispose the wallets, release the instance and clear the buffer after its last use. Do not register wallets on that instance after clearing the buffer.
+
+The installed wallet determines which supplied signers survive disposal. Check [disposal and signer ownership](#disposal-and-signer-ownership) and [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle) before sharing signer or seed references.
 
 **Parameters:**
 - `blockchains` (string[], optional): The blockchain identifiers to dispose. Omit this parameter to dispose every registered wallet.
@@ -14728,7 +14730,7 @@ Call [`dispose()`](/sdk/core-module/api-reference#disposeblockchains) when a ses
 
 ### Seed Lifecycle
 
-WDK retains the seed you pass to `new WDK(seed)`, including after `dispose()`. Your application stores, decrypts, and clears its own seed. Release the WDK instance when you finish using it.
+WDK retains the seed you pass to `new WDK(seed)`, including after `dispose()`. If you pass a `Uint8Array`, WDK holds a reference to that buffer. Your application stores, decrypts, and clears its own seed. Release the WDK instance when you finish using it.
 
 Signer cleanup depends on the concrete wallet release. Distinguish a default signer created from a seed and derived account signers from signers your app supplies. Check the installed wallet's behavior before sharing a signer: the base interfaces do not guarantee that disposal preserves supplied signers. Coordinate application-owned signer cleanup after final use, accounting for any cleanup the wallet already performs; see [disposal and signer ownership](/sdk/core-module/api-reference#disposal-and-signer-ownership).
 
@@ -14807,7 +14809,7 @@ wdk.dispose(['ethereum'])
 ```
 
 <Callout type="warn">
-**After Disposal:** Once a wallet is disposed, any later call that depends on that wallet registration will fail until you register it again. If you call `wdk.dispose()` without arguments, you must instantiate a new WDK instance or register fresh wallets before resuming operations.
+**After Disposal:** Once a wallet is disposed, any later call that depends on that wallet registration will fail until you register it again. After you clear a seed buffer, registration can still succeed with the zeroed bytes. Start a new instance with freshly loaded seed material instead.
 </Callout>
 
 ## Security Best Practices
@@ -58943,7 +58945,7 @@ After approval, prepare a docs PR on [`wdk-docs`](https://github.com/tetherto/wd
 
 The generated `.github/workflows/publish.yml` tests your module and publishes to npm with OpenID Connect (OIDC) when you publish a GitHub release. Set up the package before triggering the workflow:
 
-1. Set `repository.url` in `package.json` to match your GitHub repository. Run `npm install` and commit the generated `package-lock.json`.
+1. Before requesting review, add a `repository` object to `package.json`. Set `repository.type` to `git` and `repository.url` to the exact URL of your GitHub repository. Run `npm install` and commit both `package.json` and the generated `package-lock.json`.
 2. Publish the first approved version manually with `npm publish --access public --tag latest`.
 3. In the package's npm settings, add a GitHub Actions trusted publisher for your repository. Enter `publish.yml` as the workflow filename, `npm-publish` as the environment, and allow `npm publish`.
 4. Bump the package version and commit the updated `package.json` and `package-lock.json` before publishing the next GitHub release. The first trusted publish must succeed within two days of creating the configuration.

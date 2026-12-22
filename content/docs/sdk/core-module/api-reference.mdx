@@ -74,7 +74,7 @@ Registers a new wallet manager for a specific blockchain.
 
 **Returns:** `WDK` - The WDK instance (supports method chaining)
 
-**Throws:** Error if a wallet is already registered for the same blockchain. Call `dispose([blockchain])` before registering a replacement wallet for that blockchain.
+**Throws:** Error if a wallet is already registered for the same blockchain. Call [`dispose([blockchain])`](#disposeblockchains) before registering a replacement wallet for that blockchain. Reuse the instance only if its seed is intact.
 
 **Example:**
 ```javascript title="Register Wallets"
@@ -234,7 +234,9 @@ Disposes all registered wallets when called without arguments, or only the walle
 
 For each selected wallet, WDK calls the manager's `dispose()` and unregisters the wallet. A later account lookup fails until a wallet is registered again. If manager cleanup throws, the error propagates before that wallet is unregistered. Dispose [attached policies](/sdk/core-module/guides/transaction-policies#dispose-policies) separately.
 
-Signer cleanup follows the installed concrete wallet's ownership behavior; the base contract alone does not establish which supplied signers survive disposal. WDK keeps the seed passed to `new WDK(seed)` so the instance can register wallets again. Dispose the wallets and release the instance when the session ends. Clear mutable seed buffers after their final use. See [disposal and signer ownership](#disposal-and-signer-ownership) and [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle) before sharing signer or seed references.
+WDK retains a reference to the `Uint8Array` passed to `new WDK(seed)`, even after `dispose()`. Clearing that buffer also overwrites the seed WDK would use to register wallets again. At the end of the session, dispose the wallets, release the instance and clear the buffer after its last use. Do not register wallets on that instance after clearing the buffer.
+
+The installed wallet determines which supplied signers survive disposal. Check [disposal and signer ownership](#disposal-and-signer-ownership) and [Seed Lifecycle](/sdk/core-module/guides/error-handling#seed-lifecycle) before sharing signer or seed references.
 
 **Parameters:**
 - `blockchains` (string[], optional): The blockchain identifiers to dispose. Omit this parameter to dispose every registered wallet.
