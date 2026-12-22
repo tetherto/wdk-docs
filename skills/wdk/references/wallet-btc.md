@@ -50,4 +50,4 @@ const wallet = new WalletManagerBtc(seedPhrase, {
   - `normal`: ~1 hour confirmation
   - `fast`: next block confirmation
 - **Transfer history**: `account.getTransfers({direction, limit, skip})` — direction is `'incoming'`, `'outgoing'`, or `'all'`.
-- **Memory safety**: `dispose()` calls `sodium_memzero` on all key material.
+- **Cleanup**: Account disposal overwrites account and master node private key and chain code buffers. Manager disposal retains the seed. Clear caller-owned bytes after final use.

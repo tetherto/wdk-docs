@@ -21,71 +21,65 @@ The package documents the swap endpoint as rate-limited to one request per secon
 
 ## Set up a Bitcoin source account
 
-Create a Bitcoin account with [`WalletManagerBtc`](/sdk/wallet-modules/wallet-btc/api-reference) from `@tetherto/wdk-wallet-btc` and an Electrum client:
+Configure the Bitcoin wallet with [`WalletManagerBtc`](/sdk/wallet-modules/wallet-btc/api-reference) from `@tetherto/wdk-wallet-btc` and an Electrum client:
 
-```javascript title="Create a Bitcoin account"
-import WalletManagerBtc, { ElectrumTls } from '@tetherto/wdk-wallet-btc'
+```javascript title="Create a Bitcoin wallet"
+import WalletManagerBtc from '@tetherto/wdk-wallet-btc'
 
 const seedPhrase = process.env.WDK_SEED_PHRASE
 if (!seedPhrase) throw new Error('WDK_SEED_PHRASE is required')
 
-const client = new ElectrumTls({
-  host: 'electrum.blockstream.info',
-  port: 50002
-})
-
 const wallet = new WalletManagerBtc(seedPhrase, {
-  client,
+  client: {
+    type: 'electrum',
+    clientConfig: { host: 'electrum.blockstream.info', port: 50002, protocol: 'tls' }
+  },
   network: 'bitcoin',
   transactionMaxFee: 10_000n
 })
-
-const bitcoinAccount = await wallet.getAccount(0)
 ```
 
-The public TLS endpoint is suitable for development and testing. For production, use your own Fulcrum server as described in [Electrum server configuration](/sdk/wallet-modules/wallet-btc/configuration#electrum-server-configuration). Choose an application-specific `transactionMaxFee` in satoshis; Symbiosis provider fee caps do not constrain this Bitcoin network fee.
+The public TLS endpoint is suitable for development and testing. For production, use your own Fulcrum server as described in [Electrum server configuration](/sdk/wallet-modules/wallet-btc/configuration#electrum-server-configuration). Choose an application-specific `transactionMaxFee` in satoshis. Symbiosis provider fee caps do not constrain this Bitcoin network fee.
 
 ## Configure a refund address
 
-Set a Bitcoin refund address on the provider so the provider can return funds if the route cannot complete:
+Choose a Bitcoin address your wallet controls so the provider can return funds if the route cannot complete.
 
-```javascript title="Provider with a refund address"
+```javascript title="Bitcoin refund address"
 import SymbiosisProtocol from '@symbiosis-finance/wdk-protocol-swidge-symbiosis'
 
-const symbiosis = new SymbiosisProtocol(bitcoinAccount, {
-  chain: 'Bitcoin',
-  refundAddress: 'bc1qRefund...'
-})
+const refundAddress = 'bc1qRefund...'
 ```
 
 `options.refundAddress` overrides the constructor default for one request. The module forwards the value without validating its format or chain, so validate it in the host application and make sure the wallet controls it.
 
 ## Execute the route
 
-Use the token symbol `BTC` as the source token and a destination recipient in the destination chain's address format:
+Replace the refund address and recipient placeholders with your wallet's Bitcoin refund address and the intended Arbitrum One recipient. Implement `confirmRoute` in your app to show the route, the quote, the 2% slippage setting and both addresses and return `true` only after user approval. The provider builds a fresh route at execution, so the quoted output can change.
 
 ```javascript title="Bitcoin to Arbitrum WETH"
 const ARBITRUM_WETH = '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1'
 
-const quote = await symbiosis.quoteSwidge({
+const route = {
   fromToken: 'BTC',
   toToken: ARBITRUM_WETH,
   toChain: 'Arbitrum One',
   recipient: '0xRecipient...',
-  fromTokenAmount: 50_000n
-})
-
-// Show the quote, recipient, and refund address to the user, then:
+  fromTokenAmount: 50_000n,
+  slippage: 0.02
+}
 
 try {
-  const result = await symbiosis.swidge({
-    fromToken: 'BTC',
-    toToken: ARBITRUM_WETH,
-    toChain: 'Arbitrum One',
-    recipient: '0xRecipient...',
-    fromTokenAmount: 50_000n
+  const bitcoinAccount = await wallet.getAccount(0)
+  const symbiosis = new SymbiosisProtocol(bitcoinAccount, {
+    chain: 'Bitcoin',
+    refundAddress
   })
-
+  const quote = await symbiosis.quoteSwidge(route)
+  if ((await confirmRoute(quote, { ...route }, refundAddress)) !== true) {
+    throw new Error('Route not confirmed')
+  }
+  const result = await symbiosis.swidge(route)
   console.log('Operation ID:', result.id)
   console.log('Deposit transfer hash:', result.hash)
 } finally {
@@ -93,7 +87,9 @@ try {
 }
 ```
 
-`fromTokenAmount` is in satoshis: `50_000n` is 0.0005 BTC. The returned ID embeds the Bitcoin transaction hash and works with [`getSwidgeStatus()`](/sdk/swidge-modules/swidge-symbiosis/api-reference#getswidgestatusid-options) like any other route; a route the provider cannot complete resolves to `refunded` at the configured refund address. `wallet.dispose()` clears derived keys and closes the Electrum connection after the source broadcast attempt.
+`fromTokenAmount` is in satoshis: `50_000n` is 0.0005 BTC. The returned ID embeds the Bitcoin transaction hash and works with [`getSwidgeStatus()`](/sdk/swidge-modules/swidge-symbiosis/api-reference#getswidgestatusid-options) to track settlement or a refund.
+
+The manager creates the Electrum client from the descriptor above. `wallet.dispose()` initiates connection closure and account cleanup. If you supply a client instance instead, close it yourself after its last use.
 
 Bridging **to** Bitcoin needs no special handling: execute from the source chain's account as usual and pass a Bitcoin `recipient`.
 

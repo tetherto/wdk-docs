@@ -38,6 +38,7 @@ export const inventory = {
       page('Transaction Policies', '/sdk/core-module/guides/transaction-policies'),
       page('Protocol Integration', '/sdk/core-module/guides/protocol-integration'),
       page('Middleware', '/sdk/core-module/guides/middleware'),
+      page('Wallet Lifecycle and Key Disposal', '/sdk/core-module/guides/wallet-lifecycle'),
       page('Error Handling', '/sdk/core-module/guides/error-handling'),
     ]),
     configuration('/sdk/core-module/configuration'),

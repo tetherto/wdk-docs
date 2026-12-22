@@ -1,0 +1,78 @@
+---
+title: Wallet Lifecycle and Key Disposal
+description: End a WDK wallet session, clear app-owned seed buffers and decide when to keep signing keys outside JavaScript.
+docType: how-to
+schemaType: TechArticle
+---
+
+In a software wallet, your app decides how long a session lasts. Keep the WDK instance open while you need its accounts. Once all operations finish, call `wdk.dispose()` and clear any app-owned seed buffer after its last use.
+
+<Callout type="info">
+**Limits of cleanup.** Core calls each selected wallet manager’s cleanup method and unregisters the wallet when the call returns. JavaScript libraries and the runtime may hold other copies of key material. Neither disposal nor overwriting a buffer guarantees that every copy has been erased from memory.
+</Callout>
+
+## Start a session
+
+Keep the recovery material in secure storage. Load it only when needed. Do not rely on `wallet.seed` for recovery. Some managers create a signer and return `undefined` for that property.
+
+If you pass a `Uint8Array` to `new WDK(seed)`, Core keeps a reference to that buffer, even after disposal. Keep it intact until every consumer has finished. Clearing it early can cause a later wallet registration to succeed using the zeroed bytes.
+
+## While the wallet is in use
+
+Keep decrypted keys out of logs, analytics and crash reports. A debugger or heap snapshot can expose secrets while the app is running. Stop accepting new wallet requests when the user locks the wallet or signs out, then wait for outstanding operations to settle.
+
+## End a session
+
+This example uses `@tetherto/wdk@1.0.0-beta.24` and `@tetherto/wdk-wallet-evm@1.0.0-beta.29`. Supply a function that decrypts a fresh, writable buffer of raw seed bytes for this session alone. Reading the address requires no network call.
+
+```typescript title="Read an address and end the session"
+import WDK from '@tetherto/wdk'
+import WalletManagerEvm from '@tetherto/wdk-wallet-evm'
+
+export async function readAddress(loadSeed: () => Promise<Uint8Array>) {
+  const seed = await loadSeed()
+  try {
+    const wdk = new WDK(seed)
+    try {
+      wdk.registerWallet('ethereum', WalletManagerEvm, {})
+      const account = await wdk.getAccount('ethereum', 0)
+      return await account.getAddress()
+    } finally {
+      wdk.dispose()
+    }
+  } finally {
+    seed.fill(0)
+  }
+}
+```
+
+In this example, the EVM manager disposes the default signer it created from the seed. That signer overwrites its own private-key buffer. The app still owns the original seed.
+
+The inner `finally` runs after the address lookup settles. The outer `finally` overwrites the session buffer even if initialization or disposal throws. Let the account and WDK instance go out of scope. For the next session, reload the seed and create a new instance.
+
+- **Remove one wallet.** Use `wdk.dispose(['ethereum'])` to unregister only that wallet. Keep the seed intact for other wallets and future registrations on this instance.
+- **Handle cleanup errors.** If a manager throws, Core stops. Earlier removals stand, the failing wallet stays registered and later wallets have not been processed. Treat the session as closed to new work and handle the remaining cleanup.
+- **If you use policies**, [dispose of the policy plugin separately](/sdk/core-module/guides/transaction-policies#dispose-policies). Disposal does not cancel an evaluation already in progress.
+
+## What remains in memory
+
+`seed.fill(0)` overwrites the bytes visible through that view. Other views of the same bytes see the change. Independent copies, including values created by a library, can remain in the JavaScript heap. JavaScript strings are immutable, so you cannot overwrite a mnemonic string this way. The runtime decides whether and when to reclaim unreachable data. See [JavaScript memory management](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Memory_management) and the [ethers notes on released data](https://docs.ethers.org/v5/concepts/security/).
+
+## Keep signing keys outside JavaScript
+
+If signing keys must stay outside JavaScript, use a compatible signer that handles secrets and signs outside the runtime. For example, a hardware wallet can sign on the device. For an MPC integration, check where each key share is generated, stored and used. A custom signer alone does not guarantee isolation.
+
+The Core constructor takes a seed. For an [EVM signer](/sdk/wallet-modules/wallet-evm/api-reference#evm-signers), pass a derivable signer to `new WalletManagerEvm(signer)` or a fixed signer to `new WalletAccountEvm(signer)`. Accounts created directly this way bypass Core middleware and its attached policies.
+
+Check the installed wallet's [signer ownership rules](/sdk/core-module/api-reference#disposal-and-signer-ownership) before sharing a signer. In EVM beta.29, the manager skips cached accounts that expose no private key. Dispose those accounts explicitly. Clean up app-owned signers after their last use.
+
+## Next Steps
+
+- Check [which wallets Core unregisters](/sdk/core-module/api-reference#disposeblockchains).
+- Review [EVM signer cleanup options](/sdk/wallet-modules/wallet-evm/configuration#signer-migration).
+
+***
+
+## Need Help?
+
+<SupportCards />

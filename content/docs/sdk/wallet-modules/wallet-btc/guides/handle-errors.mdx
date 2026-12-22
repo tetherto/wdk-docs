@@ -136,21 +136,15 @@ Set [`transactionMaxFee`](/sdk/wallet-modules/wallet-btc/configuration#transacti
 
 ### Dispose of Sensitive Data
 
-For security, clear sensitive data from memory when a session is complete. Use [`account.dispose()`](/sdk/wallet-modules/wallet-btc/api-reference) and [`wallet.dispose()`](/sdk/wallet-modules/wallet-btc/api-reference) to securely wipe private keys:
+After the last operation, call [`wallet.dispose()`](/sdk/wallet-modules/wallet-btc/api-reference#dispose) for a manager and its cached accounts. For a standalone account, call [`account.dispose()`](/sdk/wallet-modules/wallet-btc/api-reference#dispose-1) once. Repeated account disposal can throw.
 
-```javascript title="Dispose Resources"
+```javascript title="Finish a manager-owned session"
 try {
-  const result = await account.sendTransaction({
-    to: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh',
-    value: 100000n
-  })
-  console.log('Transaction hash:', result.hash)
+  const account = await wallet.getAccount(0)
+  await account.getBalance()
 } finally {
-  account.dispose()
   wallet.dispose()
 }
 ```
 
-<Callout type="warn">
-Always call [`dispose()`](/sdk/wallet-modules/wallet-btc/api-reference) when finished with accounts. Private keys are securely wiped from memory using `sodium_memzero`. Electrum connections are automatically closed. Disposal is irreversible.
-</Callout>
+Close any Electrum client instances your app supplied. The manager retains its seed. Follow the [seed cleanup steps](/sdk/core-module/guides/wallet-lifecycle#end-a-session) after all consumers finish.

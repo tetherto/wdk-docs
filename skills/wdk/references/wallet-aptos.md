@@ -60,4 +60,4 @@ An address-only `WalletAccountReadOnlyAptos` can read balances and track transac
 - Quote native APT transfers for review. Signing and sending run their own simulation and enforce `transactionMaxFee` when set. At a positive gas price the wallet also clamps the signed gas budget to the limit.
 - Validate the destination as an Aptos address and treat the fungible-asset metadata address as a separate trust boundary.
 - `waitForTransaction()` treats a valid-but-unknown hash as transient, polls every 4 seconds by default, and times out after 60 seconds unless overridden.
-- Treat `keyPair` and seed material as sensitive and never log signed transactions. Account disposal clears its private key, but manager disposal only disposes cached accounts and signers; the manager retains its `seed` buffer, so release all seed and manager references and use process isolation when stronger memory reclamation is required.
+- Treat `keyPair` and seed material as sensitive and never log signed transactions. Account disposal overwrites its private key buffer. The manager retains its seed. Release all references and clear caller-owned seed bytes after final use.

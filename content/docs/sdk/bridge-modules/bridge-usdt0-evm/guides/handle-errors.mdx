@@ -3,7 +3,7 @@ title: Handle Errors
 description: Catch bridge failures, interpret messages, and dispose of signing accounts safely.
 ---
 
-This guide describes [errors thrown by the bridge](#errors-from-the-bridge-protocol), [how to catch and branch on messages](#catch-and-branch-on-error-messages), and [best practices](#best-practices) for clearing sensitive material from memory.
+This guide describes [errors thrown by the bridge](#errors-from-the-bridge-protocol), [how to catch and branch on messages](#catch-and-branch-on-error-messages), and [best practices](#best-practices) for signing account cleanup.
 
 ## Errors from the bridge protocol
 
@@ -71,14 +71,14 @@ Prefer [`quoteBridge()`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#quot
 
 ## Best practices
 
-You can clear private key material from memory when a session ends by calling [`account.dispose()`](/sdk/wallet-modules/wallet-evm/api-reference#dispose-1) on [`WalletAccountEvm`](/sdk/wallet-modules/wallet-evm/api-reference#walletaccountevm), or [`account.dispose()`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#dispose-1) on [`WalletAccountEvmErc4337`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#walletaccountevmerc4337):
+When the signing session ends, call [`account.dispose()`](/sdk/wallet-modules/wallet-evm/api-reference#dispose-1) on [`WalletAccountEvm`](/sdk/wallet-modules/wallet-evm/api-reference#walletaccountevm), or [`account.dispose()`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#dispose-1) on [`WalletAccountEvmErc4337`](/sdk/wallet-modules/wallet-evm-erc-4337/api-reference#walletaccountevmerc4337):
 
 ```javascript title="Dispose EVM account after use"
 account.dispose()
 ```
 
 <Callout type="warn">
-Call dispose only when you no longer need signing for that account instance. Create a new account object for later sessions.
+Wait for pending operations to finish. Release the bridge and account references after use. Signer cleanup depends on the [installed wallet and its ownership options](/sdk/core-module/api-reference#disposal-and-signer-ownership).
 </Callout>
 
 Combine quoting, fee caps via [`new Usdt0ProtocolEvm(account, config?)`](/sdk/bridge-modules/bridge-usdt0-evm/api-reference#constructor), and user-facing validation of `targetChain` and `recipient` to reduce avoidable failures.
