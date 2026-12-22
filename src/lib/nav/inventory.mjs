@@ -373,6 +373,14 @@ export const inventory = {
     configuration('/sdk/swidge-modules/swidge-layerswap/configuration'),
     apiReference('/sdk/swidge-modules/swidge-layerswap/api-reference'),
   ], undefined, 'community'),
+  'swidge-fynd': folder('Fynd', '/sdk/swidge-modules/swidge-fynd', 'Waypoints', [
+    usage('/sdk/swidge-modules/swidge-fynd/usage'),
+    guides([
+      page('Execute a Swap', '/sdk/swidge-modules/swidge-fynd/guides/execute-swidge'),
+    ]),
+    configuration('/sdk/swidge-modules/swidge-fynd/configuration'),
+    apiReference('/sdk/swidge-modules/swidge-fynd/api-reference'),
+  ], undefined, 'community'),
   'swap-modules': page('Swap modules', '/sdk/swap-modules', 'ArrowLeftRight'),
   'swap-velora-evm': folder('Velora', '/sdk/swap-modules/swap-velora-evm', 'ArrowLeftRight', [
     usage('/sdk/swap-modules/swap-velora-evm/usage'),

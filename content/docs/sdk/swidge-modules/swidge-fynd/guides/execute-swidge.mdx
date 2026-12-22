@@ -1,0 +1,111 @@
+---
+title: Execute a Swap with Fynd
+description: Confirm a minimum output, handle ERC-20 approvals and check the swap hash before retrying.
+docType: how-to
+schemaType: TechArticle
+---
+
+<LegalNote kind="community" />
+
+Use the [source preview](/sdk/swidge-modules/swidge-fynd/usage#source-setup) with a signing EVM account. Calling `swidge()` can spend funds. Run one transaction flow at a time for each sender and chain, including sends outside Fynd.
+
+## Connect the wallet
+
+Pass an initialized WDK instance with a fresh wallet label, a trusted Ethereum RPC URL and a server-side Fynd key without InBlock enrollment. Verify the RPC chain yourself. Fynd checks its own chain and router metadata independently.
+
+```js
+import WalletManagerEvm from '@tetherto/wdk-wallet-evm'
+import { JsonRpcProvider } from 'ethers'
+import FyndSwidgeProtocol from '@propellerheads/wdk-protocol-swidge-fynd'
+
+export async function connectFynd(wdk, rpcUrl, apiKey) {
+  const chainId = 1
+  if (!rpcUrl || !apiKey) throw new Error('Provide an RPC URL and Fynd API key')
+  const provider = new JsonRpcProvider(rpcUrl, chainId, { cacheTimeout: -1 })
+  try {
+    if (BigInt(await provider.send('eth_chainId', [])) !== BigInt(chainId)) {
+      throw new Error('Expected Ethereum mainnet')
+    }
+    wdk.registerWallet('evm', WalletManagerEvm, { chainId, provider })
+      .registerProtocol('evm', 'fynd', FyndSwidgeProtocol, { chainId, apiKey })
+
+    const account = await wdk.getAccount('evm', 0)
+    return { account, provider }
+  } catch (error) {
+    provider.destroy()
+    throw error
+  }
+}
+```
+
+Disabling the provider cache helps avoid reusing a pending nonce between sends. Keep the provider available for status checks. When the session ends, dispose of the wallet through WDK and destroy the provider. If registration failed partway through, clean up any registered wallet before reusing its label.
+
+## Confirm the request
+
+Start from the [quote inputs](/sdk/swidge-modules/swidge-fynd/usage#preview-a-swap). Use the connected account's address as the sender and explicitly set the intended recipient. Decide the lowest acceptable output independently of Fynd, in the output token's smallest units.
+
+The application supplies `confirm`. Show the user the chain, sender, recipient, token addresses, input, minimum output, slippage, fee limits and itemized quote with the correct token decimals. Explain that prices, fees and the route can change. Return `true` only after explicit confirmation.
+
+```js
+export async function submitSwap(account, request, minAmountOut, caps, confirm) {
+  const fynd = account.getSwidgeProtocol('fynd')
+  const sender = await account.getAddress()
+  const options = Object.freeze({
+    fromToken: request.fromToken,
+    toToken: request.toToken,
+    fromTokenAmount: request.fromTokenAmount,
+    recipient: request.recipient,
+    slippage: request.slippage ?? 0.005,
+    minAmountOut
+  })
+  if (!options.recipient || typeof minAmountOut !== 'bigint' || minAmountOut <= 0n) {
+    throw new Error('Set a recipient and a positive minimum output in base units')
+  }
+  if (!caps || Object.getPrototypeOf(caps) !== Object.prototype) {
+    throw new Error('Pass a plain object for fee caps')
+  }
+  const limits = Object.freeze({ ...caps })
+  for (const [key, value] of Object.entries(limits)) {
+    if (!['maxNetworkFeeBps', 'maxProtocolFeeBps'].includes(key) ||
+        typeof value !== 'bigint' || value < 0n || value >= 2n ** 256n) {
+      throw new Error('Use named fee caps with nonnegative uint256 bigint values')
+    }
+  }
+  const quote = await fynd.quoteSwidge(options)
+  const accepted = await confirm({ chainId: 1, sender, options, limits, quote })
+  if (accepted !== true) return
+  return fynd.swidge(options, limits)
+}
+```
+
+Pass the `account` returned by `connectFynd()`. This helper takes [fee limits](/sdk/swidge-modules/swidge-fynd/configuration#fee-limits) as `bigint` values. For example, `{ maxProtocolFeeBps: 100n }` caps only the quoted protocol fee at 1%. Use `{}` only if both limits should be uncapped. Show omitted limits as uncapped. If the user declines, `submitSwap()` returns `undefined`. Stop there.
+
+## What the account signs
+
+1. Execution requests a fresh quote and checks its minimum against your floor and slippage. The account signs typed data for zero client fees and a deadline **before** the module checks fee caps. A refresh can prompt another signature.
+2. Native input sends the input amount as transaction value without approval. ERC-20 input sends zero native value. Both need gas. For insufficient ERC-20 allowance, the module approves the exact input for the validated router. For Ethereum USD₮ with a nonzero insufficient allowance, it resets the allowance to zero first.
+3. The module waits for each approval to confirm, then requests another quote and checks the limits again. If you enable [Ethereum InBlock](/sdk/swidge-modules/swidge-fynd/configuration#ethereum-inblock), a router change can require a second approval round. The swap can still fail after approvals have cost gas and changed allowances.
+4. The wallet broadcasts the swap. Save the returned `id` and `transactions` with the original request before checking status.
+
+## Check before retrying
+
+Use `const fynd = account.getSwidgeProtocol('fynd')` and call `await fynd.getSwidgeStatus(result.id)` for a submitted swap. A dropped transaction can still appear as `pending`. Inspect replacements in the wallet and check the receipt before sending again.
+
+If `submitSwap()` throws [`FyndExecutionError`](/sdk/swidge-modules/swidge-fynd/api-reference#execution-errors), save the stage, reason, transaction list and `submissionUnknown`. Even an empty list can mean a transaction was sent. Reconcile wallet history, pending nonces and router allowances before retrying.
+
+## Next Steps
+
+<Cards>
+<Card title="API Reference" href="/sdk/swidge-modules/swidge-fynd/api-reference">
+Interpret receipts and partial failures.
+</Card>
+<Card title="Configuration" href="/sdk/swidge-modules/swidge-fynd/configuration">
+Check router and fee settings.
+</Card>
+</Cards>
+
+---
+
+## Need Help?
+
+<SupportCards />

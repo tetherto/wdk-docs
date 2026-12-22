@@ -68,6 +68,7 @@ Tether and the WDK Team do not endorse or assume responsibility for their code, 
 | [`@layerswap/wdk-protocol-swidge-layerswap-solana`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-solana) | Layerswap (Solana source) | Community | Solana source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-bitcoin`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-bitcoin) | Layerswap (Bitcoin source) | Community | Bitcoin source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-ton`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-ton) | Layerswap (TON source) | Community | TON source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
+| [`@propellerheads/wdk-protocol-swidge-fynd`](https://github.com/propeller-heads/fynd-tether-wdk/tree/73dd8326ee4b8354d31fe12859b55a9056ebe4f1) | Fynd | Community | Same-chain, exact-input EVM swaps with Fynd (unpublished alpha) | [Draft docs](/sdk/swidge-modules/swidge-fynd/) |
 
 ## Smart Deposit Address Modules
 
@@ -169,5 +170,6 @@ Tether and the WDK Team do not endorse or assume responsibility for their code, 
 | [`@layerswap/wdk-protocol-swidge-layerswap-solana`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-solana) | Swidge | Solana source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-bitcoin`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-bitcoin) | Swidge | Bitcoin source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
 | [`@layerswap/wdk-protocol-swidge-layerswap-ton`](https://www.npmjs.com/package/@layerswap/wdk-protocol-swidge-layerswap-ton) | Swidge | TON source deposits and provider-managed settlement | [Docs](/sdk/swidge-modules/swidge-layerswap/) |
+| [`@propellerheads/wdk-protocol-swidge-fynd`](https://github.com/propeller-heads/fynd-tether-wdk/tree/73dd8326ee4b8354d31fe12859b55a9056ebe4f1) | Swidge | Same-chain, exact-input EVM swaps with Fynd (unpublished alpha) | [Draft docs](/sdk/swidge-modules/swidge-fynd/) |
 | [`@transak/wdk-protocol-fiat-transak`](https://github.com/Transak/wdk-protocol-fiat-transak) | Fiat | Transak integration for fiat on-ramp and off-ramp | [Docs](/sdk/fiat-modules/fiat-transak/) |
 | [`@onramper/wdk-protocol-fiat-onramper`](https://www.npmjs.com/package/@onramper/wdk-protocol-fiat-onramper) | Fiat | Quotes, hosted on-ramp and off-ramp widgets, and transaction-status lookup | [Docs](/sdk/fiat-modules/fiat-onramper/) |
