@@ -79,14 +79,14 @@ Type checking passes without any of these, so test them yourself.
 - **Keep failures distinct.** Invalid input, unsupported operations, missing configuration, and provider failures are never an empty or successful result. A quote that can't simulate the transaction yet, such as a swap before its approval, may return the provider's estimate if the result marks it and your README says so. This covers a simulation the chain rejected, not a failed RPC call, which still throws. A quote may also skip a check that only matters at execution, such as `minAmountOut`, if your documentation says so. Don't check at runtime what your declared types already guarantee; checks behind an error that the method or its base definition documents, checks of external data such as API responses, checks that choose the behavior, and capability checks on implementations the caller supplies, such as a custom signer, stay. A list method whose filter matches nothing, including an unsupported chain or token, returns an empty list unless its contract declares an error for that case. A constructor throws `ValueError` for missing or invalid configuration, even when the parent constructor declares no errors. Throw `UnsupportedOperationError` only from a method that declares it; otherwise, implement the operation. Reuse the [WDK errors](https://github.com/tetherto/wdk-wallet/blob/main/src/errors.js) and [protocol errors](https://github.com/tetherto/wdk-wallet/blob/main/src/protocols/errors.js) the method declares first; when the best fit isn't declared, use the closest declared error and report the gap. When you need your own, extend one of them, so a method that declares `SwidgeError` can throw a subclass of `SwidgeError`. Mark each one with its own `@throws`.
 - **Never lose a transaction.** Return transaction identifiers and partial-execution details in results or errors so callers can recover. Keep a failed submission distinct from an unknown broadcast outcome. A wallet module owns its broadcast: every error after the broadcast call carries the identifier fixed before it, such as the txid, signature, or user-operation hash.
 - **Add, don't redefine.** Never change the meaning or return shape of an inherited method. A wallet variant with a different account model, such as an ERC-4337 smart account, may extend the `@tetherto/wdk-wallet` base classes and use the parent wallet package by composition.
-- **Export what callers need.** Re-export public types and parent module types from `index.js`, with declarations in `types/`. Do the same for every error your public API can throw, including the `@tetherto/wdk-wallet` errors, so callers can import everything from your package.
+- **Export what callers need.** Re-export public types and parent module types from `index.js`, or from a subpath you declare in `exports` for a group of components (by convention, `./signers` for the signer classes and the chain's signer interface), with declarations in `types/`. Export every error your public API can throw from `index.js`, including the `@tetherto/wdk-wallet` errors, so callers can import everything from your package.
 - **Leave secrets and logs to the host.** No real keys or credentials in source, fixtures, logs, or examples. No `console` output, because hosts log through [Core middleware](/sdk/core-module/guides/middleware/#logging). Disclose provider requests and telemetry.
 - **Honor fee caps.** A method whose contract declares `MaximumFeeExceededError` (its base definition, or its own `@throws` for a method you add) honors its fee cap, such as `transferMaxFee`, `transactionMaxFee`, `swapMaxFee`, or a cap you add. Caps are optional for callers but not for your module: when a caller sets one and the costs exceed it, throw `MaximumFeeExceededError`, and document that the error is thrown only when a cap is set. The cap binds what is signed: check it against the most the signed transaction can pay, or pass it to the account so the account refuses a costlier one; a check against an estimate the account repeats at send time doesn't count. If the costs can't be checked against a set cap, throw instead of sending. A per-call option may override a configured cap if your documentation says so. A method that doesn't declare `MaximumFeeExceededError` doesn't need a cap; if it checks one anyway, report a breach with an error the method declares.
 
 ### Protocol modules
 
 - **Sign with the host's account.** Never ask for a seed phrase or create a second signer.
-- **Use the chain's types.** A module bound to one chain types the account and transactions with that chain module's classes, not the base interfaces: on EVM, the account is a `WalletAccountEvm` and calldata goes through [`EvmTransaction`](https://github.com/tetherto/wdk-wallet-evm/blob/main/src/wallet-account-read-only-evm.js). Don't check at runtime for methods those types guarantee.
+- **Use the chain's types.** A module bound to one chain keeps the base account interfaces in its constructor, so it registers through Core, and uses that chain module's types internally: on EVM, the account is treated as a `WalletAccountEvm` and calldata goes through [`EvmTransaction`](https://github.com/tetherto/wdk-wallet-evm/blob/main/src/wallet-account-read-only-evm.js). It may check at runtime for chain-specific account methods.
 - **Report status honestly.** An unrecognized status in a valid response, including a transaction receipt, maps to `pending` for swidge and SDA, or `in_progress` for fiat. A transaction that exists but has no receipt yet is `pending`. Invalid identifiers, missing records such as an unknown id or hash, and failed requests are errors; a failed lookup is never `pending`.
 
 ### Wallet modules
@@ -131,7 +131,7 @@ In a TypeScript module, point `/wdk-review-dts` at your declaration output after
 **Behavior**
 
 - [ ] `npm test` passes with no `test.todo` left, at least one passing test for each public method the module defines or overrides, and a test for each `@throws` in `src/` that triggers it through a public method.
-- [ ] The main flow runs end to end through Core and a real WDK wallet package, with no mocks or sender stubs, on a fork at a known block, or on a local dev chain started from a fixed state (such as Bitcoin regtest). For a wallet module, the real wallet package is your module; the flow still goes through Core's `registerWallet()`, because Core wraps accounts in a policy proxy and runs middleware on derivation. If neither works, add an automated live run: on a testnet where one can run the flow, otherwise on mainnet, for example when your provider's API serves mainnet only. An environment variable enables a mainnet run, so `npm test` and CI skip it; it spends the smallest practical amounts from a test wallet, and your README says why. A mainnet fork at the latest block can replace it when your provider quotes for a mainnet address that holds the input and the test impersonates that address on the fork. If no live run is possible either, an approved waiver goes in the README. Each write in the flow checks the fee it returns against the chain and its effect on chain, such as the balances or the transfer event. The request lists the block height, or the network and transaction hash.
+- [ ] The main flow runs end to end through Core and a real WDK wallet package, with no mocks or sender stubs, on a fork at a known block, or on a local dev chain started from a fixed state (such as Bitcoin regtest). For a wallet module, the real wallet package is your module; the flow still goes through Core's `registerWallet()`, because Core runs registered middleware on each derived account, which may replace it (for example, the `@tetherto/wdk-policies` proxy). If neither works, add an automated live run: on a testnet where one can run the flow, otherwise on mainnet, for example when your provider's API serves mainnet only. An environment variable enables a mainnet run, so `npm test` and CI skip it; it spends the smallest practical amounts from a test wallet, and your README says why. A mainnet fork at the latest block can replace it when your provider quotes for a mainnet address that holds the input and the test impersonates that address on the fork. If no live run is possible either, an approved waiver goes in the README. Each write in the flow checks the fee it returns against the chain and its effect on chain, such as the balances or the transfer event. The request lists the block height, or the network and transaction hash.
 - [ ] Live tests include at least one read or quote per supported network and one complete write per flow kind, on a fork, a local dev chain, a testnet, or an opt-in mainnet run as above. A flow kind is each distinct write path, such as same-chain or cross-chain, and with or without a prior approval. Any unavailable live coverage is listed as a known gap in the README, with the reason.
 - [ ] The same flow runs under Bare from the packed module: install the packed tarball in a scratch project and run the flow through the Bare entry with `bare <file>`. A test that only imports the entry doesn't count. Otherwise, an approved waiver is in the README.
 - [ ] If you hold extra state, disposal is tested through both the account and the manager.
@@ -183,7 +183,7 @@ After approval, prepare a docs PR on [`wdk-docs`](https://github.com/tetherto/wd
 | `--help` | `-h` | Show help | |
 
 <Callout type="warn">
-Through `1.0.0-beta.4`, `--version` still prints the hard-coded beta.1 value. Use npm or the installed package metadata when you need the actual installed version.
+Through `1.0.0-beta.7`, `--version` still prints the hard-coded beta.1 value. Use npm or the installed package metadata when you need the actual installed version.
 </Callout>
 
 </Accordion>
@@ -232,11 +232,14 @@ wdk-wallet-stellar/
 ├── .editorconfig
 ├── .gitignore
 ├── .npmignore
+├── .npmrc
 ├── bare.js
+├── CHANGELOG.md
 ├── index.js
 ├── LICENSE
 ├── package.json
 ├── README.md
+├── SECURITY.md
 └── tsconfig.json
 ```
 
@@ -271,11 +274,14 @@ wdk-protocol-swap-jupiter-solana/
 ├── .editorconfig
 ├── .gitignore
 ├── .npmignore
+├── .npmrc
 ├── bare.js
+├── CHANGELOG.md
 ├── index.js
 ├── LICENSE
 ├── package.json
 ├── README.md
+├── SECURITY.md
 └── tsconfig.json
 ```
 
