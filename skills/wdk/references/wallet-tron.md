@@ -45,6 +45,7 @@ import WalletManagerTronGasfree from '@tetherto/wdk-wallet-tron-gasfree'
 - **USD₮ address**: `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`
 - ⚠️ TRON USD₮ has the same non-standard `transfer()` as Ethereum USD₮ (no bool return)
 - **Fee model**: Energy + Bandwidth costs (not simple gas like EVM)
+- **Fee cap**: `transferMaxFee` counts the energy at full price, also when staked or delegated energy covers it. A USD₮ transfer to an address that holds no USD₮ needs about 130,000 energy (about 13 TRX at 100 sun), twice as much as one to a holder. Quote with `quoteTransfer()` for the real recipient and set the cap above the higher case.
 - `signTransaction()` returns the exported `TronSignedTransaction` type.
 - `quoteSendTransaction()` and `sendTransaction()` accept that signed object; send forwards it unchanged to `tronWeb.trx.sendRawTransaction()` and rechecks `transactionMaxFee`.
 - ⚠️ WDK does not refresh the reference block or expiration, re-sign a supplied signed transaction, or repeat the unsigned owner-address check. Validate ownership and submit while it remains valid.
@@ -54,7 +55,7 @@ import WalletManagerTronGasfree from '@tetherto/wdk-wallet-tron-gasfree'
 ```javascript
 const wallet = new WalletManagerTron(seedPhrase, {
   provider: 'https://api.trongrid.io',
-  transferMaxFee: 10000000n,              // Optional: max TRC20 transfer fee in sun
+  transferMaxFee: 20000000n,              // Optional: max TRC20 transfer fee in sun
   transactionMaxFee: 10000000n            // Optional: max send/sign fee in sun
 })
 ```
