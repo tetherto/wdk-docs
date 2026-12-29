@@ -84,3 +84,22 @@ for (const module of ['wallet-evm-erc-4337', 'wallet-evm-7702-gasless']) {
     assert.deepEqual(codeBlocks(markdown), codeBlocks(content));
   });
 }
+
+test('wallet-evm-erc-4337 Markdown contains the labeled UltraRelay setup and zero-fee settings', async () => {
+  const file = new URL('../../content/docs/sdk/wallet-modules/wallet-evm-erc-4337/guides/get-started.mdx', import.meta.url);
+  const { content } = frontmatter(await fs.readFile(file, 'utf8'));
+  const markdown = await processedMarkdown(content);
+  const blocks = codeBlocks(markdown).filter(({ meta }) => meta?.includes('UltraRelay'));
+
+  assert.match(markdown, /\*\*ZeroDev UltraRelay\*\*/);
+  assert.equal(blocks.length, 2);
+  // Array props export as escaped JSON, so provider lists must be plain strings.
+  assert.doesNotMatch(markdown, /&#x22;/);
+  const [wallet, send] = blocks.map(({ value }) => value);
+  assert.match(wallet, /chainId: 42161/);
+  assert.match(wallet, /\?provider=ULTRA_RELAY/);
+  assert.match(wallet, /transactionMaxFee: 0n/);
+  assert.match(wallet, /transferMaxFee: 0n/);
+  assert.match(send, /maxFeePerGas: 0n/);
+  assert.match(send, /maxPriorityFeePerGas: 0n/);
+});

@@ -3,12 +3,37 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 
-type Provider = "candide" | "pimlico";
+type Provider = "candide" | "pimlico" | "ultrarelay";
+
+const PROVIDER_LABELS: Record<Provider, string> = {
+  candide: "Candide",
+  pimlico: "Pimlico",
+  ultrarelay: "ZeroDev UltraRelay",
+};
+
+function isProvider(value: string): value is Provider {
+  return Object.hasOwn(PROVIDER_LABELS, value);
+}
+
+function parseProviders(value: string): Provider[] {
+  return value.split(" ").map((item) => {
+    if (!isProvider(item)) throw new Error(`Unknown provider: ${item}`);
+    return item;
+  });
+}
 
 const ProviderContext = React.createContext<Provider | undefined>(undefined);
 
-export function ProviderSelector({ children }: { children: React.ReactNode }) {
-  const [provider, setProvider] = React.useState<Provider>("candide");
+export function ProviderSelector({
+  providers: providerList = "candide pimlico",
+  children,
+}: {
+  /** Space-separated providers this page has content for. The first is the default. */
+  providers?: string;
+  children: React.ReactNode;
+}) {
+  const providers = parseProviders(providerList);
+  const [provider, setProvider] = React.useState<Provider>(providers[0]);
   const id = React.useId();
   const descriptionId = `${id}-description`;
 
@@ -26,12 +51,15 @@ export function ProviderSelector({ children }: { children: React.ReactNode }) {
               aria-describedby={descriptionId}
               onChange={(event) => {
                 const value = event.target.value;
-                if (value === "candide" || value === "pimlico") setProvider(value);
+                if (isProvider(value)) setProvider(value);
               }}
               className="min-h-10 w-full appearance-none rounded-md border border-fd-border bg-fd-background py-2 pl-3 pr-10 text-sm text-fd-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fd-ring sm:min-w-40 forced-colors:appearance-auto forced-colors:focus-visible:[outline:auto]"
             >
-              <option value="candide">Candide</option>
-              <option value="pimlico">Pimlico</option>
+              {providers.map((value) => (
+                <option key={value} value={value}>
+                  {PROVIDER_LABELS[value]}
+                </option>
+              ))}
             </select>
             <ChevronDown
               aria-hidden="true"
@@ -40,8 +68,17 @@ export function ProviderSelector({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <p id={descriptionId} className="mt-2 text-sm text-fd-muted-foreground">
-          This selection updates the setup and examples throughout this guide.
-          Your chain RPC (<code>provider</code>) stays the same.
+          This selection updates the setup and examples throughout this guide.{" "}
+          {providers.includes("ultrarelay") ? (
+            <>
+              ZeroDev UltraRelay uses an Arbitrum One chain RPC
+              (<code>provider</code>). The other options use Ethereum.
+            </>
+          ) : (
+            <>
+              Your chain RPC (<code>provider</code>) stays the same.
+            </>
+          )}
         </p>
       </div>
       {children}
@@ -53,17 +90,16 @@ export function ProviderContent({
   value,
   children,
 }: {
-  value: Provider;
+  /** One provider, or a space-separated list of providers that share the content. */
+  value: string;
   children: React.ReactNode;
 }) {
   const provider = React.useContext(ProviderContext);
   if (provider === undefined) {
     throw new Error("ProviderContent must be inside ProviderSelector.");
   }
-  if (value !== "candide" && value !== "pimlico") {
-    throw new Error(`Unknown provider: ${value}`);
-  }
+  const values = parseProviders(value);
 
   // Unmount inactive examples so their copy buttons cannot copy another provider.
-  return value === provider ? <>{children}</> : null;
+  return values.includes(provider) ? <>{children}</> : null;
 }

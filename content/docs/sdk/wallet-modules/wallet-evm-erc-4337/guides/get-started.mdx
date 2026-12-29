@@ -3,7 +3,10 @@ title: Get Started
 description: Install and create your first ERC-4337 smart account wallet.
 ---
 
-Create an Ethereum smart account with Candide or Pimlico and pay UserOperation gas fees in USD₮.
+Create a smart account and choose who pays its UserOperation gas fees:
+
+- **Candide or Pimlico:** your user pays in USD₮ on Ethereum.
+- **ZeroDev UltraRelay:** your app covers gas for your user on Arbitrum One.
 
 ## 1. Install the Package
 
@@ -15,9 +18,9 @@ npm install @tetherto/wdk-wallet-evm-erc-4337@1.0.0-beta.26
 
 ## 2. Choose a Bundler and Paymaster
 
-The examples use Ethereum mainnet (`chainId: 1`), Safe modules `0.3.0`, and EntryPoint v0.7. Your chain RPC must serve Ethereum; the dropdown selects the bundler and paymaster configuration separately.
+All examples use Safe modules `0.3.0` and EntryPoint v0.7. The Candide and Pimlico examples use Ethereum mainnet (`chainId: 1`). The UltraRelay example uses Arbitrum One (`chainId: 42161`). Your chain RPC must serve the same chain as the example.
 
-<ProviderSelector key="erc4337-get-started">
+<ProviderSelector key="erc4337-get-started" providers="candide pimlico ultrarelay">
 
 <ProviderContent value="candide">
 
@@ -35,7 +38,26 @@ Follow [Create a Pimlico API key](https://docs.pimlico.io/guides/create-api-key)
 
 </ProviderContent>
 
+<ProviderContent value="ultrarelay">
+
+**ZeroDev UltraRelay**
+
+[UltraRelay](https://github.com/zerodevapp/ultra-relay) is ZeroDev's ERC-4337 bundler for sponsored transactions. It combines the bundler and paymaster roles, so you configure one URL and no separate paymaster.
+
+1. Create a project in the [ZeroDev dashboard](https://dashboard.zerodev.app) and set `ZERODEV_PROJECT_ID` to its project ID.
+2. [Set up a gas policy](https://docs.zerodev.app/smart-account/features/gas-sponsorship/gas-policies) that covers Arbitrum One. ZeroDev doesn't sponsor any gas without a policy. Add rate limits to the policy to cap what your app spends.
+
+To use another chain, first check the [networks that UltraRelay supports](https://docs.zerodev.app/smart-account/features/gas-sponsorship/sponsor-gas#supported-networks). The list doesn't include Ethereum mainnet.
+
+</ProviderContent>
+
+<ProviderContent value="candide pimlico">
+
+**Candide and Pimlico: check token support**
+
 Before sending, confirm your selected endpoint supports EntryPoint v0.7 and Ethereum USD₮ at `0xdAC17F958D2ee523a2206206994597C13D831ec7`. Check the current token and paymaster contract with your provider: availability can depend on the API key. Use Candide’s [`pm_supportedERC20Tokens`](https://docs.candide.dev/wallet/paymaster/rpc-methods/) or Pimlico’s [`pimlico_getTokenQuotes`](https://docs.pimlico.io/references/paymaster/erc20-paymaster/endpoints/pimlico_getTokenQuotes), and review [paymaster configuration](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#paymaster-address).
+
+</ProviderContent>
 
 ## 3. Create a Wallet
 
@@ -109,11 +131,59 @@ const wallet = new WalletManagerEvmErc4337(seedPhrase, {
 
 </ProviderContent>
 
-Creating the wallet does not deploy or fund the smart account. Before submitting a token-paid operation, fund the smart account with enough USD₮ to cover its fees. The module includes the paymaster allowance in the UserOperation and rejects a returned paymaster address that differs from the configured pin.
+<ProviderContent value="ultrarelay">
+
+**ZeroDev UltraRelay**
+
+```javascript title="ZeroDev UltraRelay: ERC-4337 wallet"
+import WalletManagerEvmErc4337 from '@tetherto/wdk-wallet-evm-erc-4337'
+
+const seedPhrase = process.env.WALLET_SEED_PHRASE
+const projectId = process.env.ZERODEV_PROJECT_ID
+
+if (!seedPhrase || !projectId) {
+  throw new Error('Set WALLET_SEED_PHRASE, ZERODEV_PROJECT_ID before running this example')
+}
+
+const CHAIN_RPC = 'https://arb1.arbitrum.io/rpc'
+const endpoint = `https://rpc.zerodev.app/api/v3/${encodeURIComponent(projectId)}/chain/42161?provider=ULTRA_RELAY`
+
+const wallet = new WalletManagerEvmErc4337(seedPhrase, {
+  chainId: 42161,
+  provider: CHAIN_RPC,
+  safeModulesVersion: '0.3.0',
+  bundlerUrl: endpoint,
+  useNativeCoins: true, // Do not call a separate paymaster
+  transactionMaxFee: 0n, // Reject any send that would charge the user
+  transferMaxFee: 0n // Reject any transfer that would charge the user
+})
+```
+
+`useNativeCoins: true` tells the module not to call a separate paymaster. Your user pays nothing as long as each operation sets its gas fees to zero, as step 4 shows. Keep both fee caps at `0n`: if you forget the zero fees, the module throws `MaximumFeeExceededError` before it submits the operation.
+
+To try the example on a testnet first, use Base Sepolia. Change `chainId` to `84532`, `CHAIN_RPC` to `https://sepolia.base.org`, and `/chain/42161` in the endpoint to `/chain/84532`.
+
+</ProviderContent>
+
+Creating the wallet does not deploy or fund the smart account.
+
+<ProviderContent value="candide pimlico">
+
+**Candide and Pimlico: fund the account**
+
+Before submitting a token-paid operation, fund the smart account with enough USD₮ to cover its fees. The module includes the paymaster allowance in the UserOperation and rejects a returned paymaster address that differs from the configured pin.
+
+</ProviderContent>
 
 The chain RPC must serve the configured `chainId`. The account checks for a mismatch when it first builds a UserOperation or signs a SafeMessage. Review [chain validation](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#chain-id) before sending.
 
+<ProviderContent value="candide pimlico">
+
+**Candide and Pimlico: use a testnet**
+
 For test tokens instead of real funds, use the [testnet configuration](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#network-specific-configurations) with the corresponding chain, token, and paymaster settings.
+
+</ProviderContent>
 
 ## 4. Get Your First Account
 
@@ -124,6 +194,28 @@ const account = await wallet.getAccount(0)
 const address = await account.getAddress()
 console.log('Smart account address:', address)
 ```
+
+<ProviderContent value="ultrarelay">
+
+**ZeroDev UltraRelay: send with zero fees**
+
+Set `maxFeePerGas` and `maxPriorityFeePerGas` to `0n` on every send and transfer. UltraRelay then covers the gas under your gas policy. This example sends an empty call from the account to itself:
+
+```javascript title="ZeroDev UltraRelay: send a transaction"
+const { hash } = await account.sendTransaction({
+  to: address,
+  value: 0n,
+  maxFeePerGas: 0n,
+  maxPriorityFeePerGas: 0n
+})
+console.log('UserOperation hash:', hash)
+```
+
+If the send fails with `BUNDLER_ERROR` and the cause is `HTTP 400`, check your gas policy first. ZeroDev returns this status when no policy matches the operation.
+
+The other guides in this section leave out the zero-fee fields, so add both when you follow them. When you send a batch, set both fields on the first transaction. The module ignores them on the others. UltraRelay covers gas only, so the account still needs any ETH or tokens that the transaction moves.
+
+</ProviderContent>
 
 ## 5. Convert to Read-Only (Optional)
 
