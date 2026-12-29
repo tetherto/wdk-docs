@@ -163,12 +163,20 @@ The `bundlerUrl` option specifies the URL of the ERC-4337 bundler service that h
 **Type:** `string`
 **Required:** Yes
 
-**Example:**
+**Examples:**
 ```javascript
+// Candide on Ethereum
 const config = {
   bundlerUrl: 'https://api.candide.dev/public/v3/1'
 }
+
+// ZeroDev UltraRelay on Arbitrum One
+const config = {
+  bundlerUrl: `https://rpc.zerodev.app/api/v3/${ZERODEV_PROJECT_ID}/chain/42161?provider=ULTRA_RELAY`
+}
 ```
+
+UltraRelay needs more settings than the URL. See [ZeroDev UltraRelay](#zerodev-ultrarelay) for the full configuration.
 
 ### Bundler Headers
 
@@ -198,6 +206,8 @@ const config = {
   paymasterUrl: 'https://api.candide.dev/public/v3/1'
 }
 ```
+
+Leave out `paymasterUrl` when you use [ZeroDev UltraRelay](#zerodev-ultrarelay). UltraRelay covers gas through `bundlerUrl`, without a separate paymaster.
 
 ### Paymaster Headers
 
@@ -360,7 +370,7 @@ const config = {
 
 #### `useNativeCoins`
 
-Enables Native Coins mode, where the user pays fees in the chain's native currency (ETH, MATIC, etc.).
+Enables Native Coins mode, where the user pays fees in the chain's native currency (ETH, MATIC, etc.). The exception is [ZeroDev UltraRelay](#zerodev-ultrarelay): when an operation sets its gas fees to zero, your app covers the gas instead.
 
 **Type:** `boolean`
 **Default:** `false`
@@ -438,7 +448,58 @@ try {
 
 ## Authenticated Bundlers and Paymasters
 
-Some providers authenticate requests with an HTTP header instead of an API key in the URL. Use `bundlerHeaders` and `paymasterHeaders` to attach the required headers.
+Providers identify your project in one of two ways:
+
+- **In the URL:** put the API key or project ID in the endpoint URL. Candide, Pimlico, and ZeroDev work this way.
+- **In an HTTP header:** use `bundlerHeaders` and `paymasterHeaders` to attach the required headers. Openfort works this way.
+
+### ZeroDev UltraRelay
+
+[UltraRelay](https://github.com/zerodevapp/ultra-relay) is ZeroDev's ERC-4337 bundler for sponsored transactions. Your app covers gas for its users, and you configure one URL with no headers and no separate paymaster.
+
+Before you use it, create a project in the [ZeroDev dashboard](https://dashboard.zerodev.app). Then [set up a gas policy](https://docs.zerodev.app/smart-account/features/gas-sponsorship/gas-policies) that covers your chain, with rate limits to cap what your app spends.
+
+```javascript title="ZeroDev UltraRelay on Arbitrum One"
+const config = {
+  chainId: 42161,
+  provider: 'https://arb1.arbitrum.io/rpc',
+  safeModulesVersion: '0.3.0',
+
+  bundlerUrl: `https://rpc.zerodev.app/api/v3/${ZERODEV_PROJECT_ID}/chain/42161?provider=ULTRA_RELAY`,
+
+  useNativeCoins: true, // Do not call a separate paymaster
+  transactionMaxFee: 0n, // Reject any send that would charge the user
+  transferMaxFee: 0n // Reject any transfer that would charge the user
+}
+```
+
+Set both gas fees to zero every time you call `sendTransaction()`, `signTransaction()`, or `transfer()`. In a batch, set them on the first transaction, because the module ignores them on the others.
+
+```javascript title="Send with zero fees"
+const result = await account.sendTransaction({
+  to: '0x...',
+  value: 0n,
+  maxFeePerGas: 0n,
+  maxPriorityFeePerGas: 0n
+})
+```
+
+<Callout type="warn">
+**Some calls can't use UltraRelay with these settings.** They don't let you set zero fees, so the `0n` caps reject them:
+
+- **`account.approve()`:** encode the ERC-20 `approve` call yourself, and send it as `data` through `sendTransaction()` with both fees at zero.
+- **The USD₮0 bridge, Velora, and Aave modules:** they build and send their own transactions. Use another gas payment mode for these.
+
+Do not remove the caps to get past the error. Your user's account could then pay for gas in the native coin.
+</Callout>
+
+If a send fails, check these settings:
+
+- **Zero fees.** If you leave out the zero fees, the `0n` caps make the module throw `MaximumFeeExceededError` before it submits the operation.
+- **Gas policy.** If the error is `BUNDLER_ERROR` with the cause `HTTP 400`, check your gas policy first. ZeroDev returns this status when no policy matches the operation.
+- **Gas payment mode.** Do not set `isSponsored: true` with the UltraRelay URL as `paymasterUrl`. That combination fails with `AA21 didn't pay prefund`.
+
+For a complete example and testnet values, select **ZeroDev UltraRelay** in [Get Started](/sdk/wallet-modules/wallet-evm-erc-4337/guides/get-started). To use another chain, check the [networks that UltraRelay supports](https://docs.zerodev.app/smart-account/features/gas-sponsorship/sponsor-gas#supported-networks).
 
 ### Openfort
 
@@ -540,7 +601,7 @@ const avalancheConfig = {
   provider: 'https://avalanche-c-chain-rpc.publicnode.com',
   bundlerUrl: "https://public.pimlico.io/v2/43114/rpc",
   paymasterUrl: "https://public.pimlico.io/v2/43114/rpc",
-  paymasterAddress: '0x8b1f6cb5d062aa2ce8d581942bbb960420d875ba',
+  paymasterAddress: '0x777777777777AeC03fd955926DbF81597e66834C',
   safeModulesVersion: '0.3.0',
   paymasterToken: {
     address: '0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7' // USDt
