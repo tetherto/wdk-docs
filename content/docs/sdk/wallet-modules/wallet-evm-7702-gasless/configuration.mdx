@@ -232,6 +232,34 @@ const wallet = new WalletManagerEvm7702Gasless(seedPhrase, {
 
 If a provider serves its paymaster from a different URL than the bundler, set `paymasterUrl` to that endpoint; otherwise it defaults to `bundlerUrl`.
 
+### Using ZeroDev
+
+[ZeroDev](https://zerodev.app) sponsors gas through the gas policies you set for your project. For this module, ZeroDev routes requests to Pimlico's bundler and paymaster. A single URL serves both, with your project ID in the path:
+
+```javascript title="Using ZeroDev"
+const wallet = new WalletManagerEvm7702Gasless(seedPhrase, {
+  chainId: 42161,
+  provider: 'https://arb1.arbitrum.io/rpc',
+  entryPointVersion: '0.8',
+  delegationAddress: '<VERIFIED_DELEGATION_ADDRESS>',
+  bundlerUrl: 'https://rpc.zerodev.app/api/v3/YOUR_PROJECT_ID/chain/42161?provider=pimlico',
+  isSponsored: true
+})
+```
+
+Before you send, create a project in the [ZeroDev dashboard](https://dashboard.zerodev.app) and [set up a gas policy](https://docs.zerodev.app/smart-account/features/gas-sponsorship/gas-policies) that covers your chain. Add rate limits to the policy to cap what your app spends. Leave out `sponsorshipPolicyId`, because ZeroDev applies the policies from your project instead.
+
+If a send fails with `PAYMASTER_ERROR` and the cause is `HTTP 400`, check your gas policy first. ZeroDev returns this status when no policy matches the operation. A quote doesn't catch this, because sponsored quotes return zero without contacting ZeroDev.
+
+To try the example on a testnet first, use Arbitrum Sepolia. Change `chainId` to `421614`, `provider` to `https://sepolia-rollup.arbitrum.io/rpc`, and `/chain/42161` in the URL to `/chain/421614`. Verify that your delegation contract is deployed there.
+
+<Callout type="warn">
+- **Keep `provider=pimlico` in lowercase.** The module looks for `pimlico` in the URL to choose how it fetches gas prices. With `PIMLICO`, it can set fees that are too low, and the bundler then rejects the operation.
+- **Keep `entryPointVersion` at `'0.8'`.** ZeroDev's paymaster rejects v0.9 on this route.
+- **Do not use ZeroDev's default route or UltraRelay with this module.** They don't support EntryPoint v0.8 or v0.9. To use UltraRelay, see the [ERC-4337 wallet configuration](/sdk/wallet-modules/wallet-evm-erc-4337/configuration#zerodev-ultrarelay).
+- **Use sponsored mode only.** Paymaster-token mode needs a token price request that ZeroDev doesn't support.
+</Callout>
+
 ## Per-call Overrides
 
 `quoteSendTransaction()`, `signTransaction()`, `sendTransaction()`, `quoteTransfer()`, and `transfer()` accept a partial fee-mode config override. Overrides are shallow-merged with the account config. Include `isSponsored: false` when switching a sponsored account to paymaster-token mode for one operation:
