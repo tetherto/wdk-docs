@@ -420,6 +420,7 @@ export const inventory = {
     configuration('/sdk/sda-modules/sda-candide/configuration'),
     apiReference('/sdk/sda-modules/sda-candide/api-reference'),
   ], undefined, 'community'),
+  'sda-zerodev': page('ZeroDev Smart Routing', '/sdk/sda-modules/zerodev-smart-routing', 'Route'),
   'lending-modules': page('Lending modules', '/sdk/lending-modules', 'Banknote'),
   'lending-aave-evm': folder('Aave', '/sdk/lending-modules/lending-aave-evm', 'Landmark', [
     usage('/sdk/lending-modules/lending-aave-evm/usage'),

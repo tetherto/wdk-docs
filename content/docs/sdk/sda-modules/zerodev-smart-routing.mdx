@@ -1,0 +1,190 @@
+---
+title: Accept Deposits with ZeroDev Smart Routing
+description: Give a WDK EVM wallet a deposit address that accepts tokens on another chain and delivers them to the wallet.
+docType: how-to
+schemaType: TechArticle
+---
+
+<LegalNote kind="service" mode="uses" provider="ZeroDev" terms="https://www.zerodev.app/terms" />
+
+This guide creates a deposit address for a user's WDK wallet. The address accepts USD₮ on Polygon, and ZeroDev delivers it to the wallet on Arbitrum. You also [show the minimum deposit](#3-show-the-minimum-deposit), [track deposits](#4-track-deposits), and [withdraw stuck tokens](#5-withdraw-stuck-tokens).
+
+<Callout type="info">
+ZeroDev Smart Routing uses its own SDK. It isn't a WDK module, so you don't register it with `registerProtocol()`. For providers that use the WDK interface, see [Smart Deposit Address modules](/sdk/sda-modules/).
+</Callout>
+
+## Before you start
+
+You need:
+
+- Node.js 18 or later.
+- A project ID from the [ZeroDev dashboard](https://dashboard.zerodev.app/projects/smart-routing-address).
+- An RPC URL for the source chain, which is Polygon in this guide. You use it to withdraw stuck tokens.
+
+<Callout type="warn">
+Version 1.0.4 of ZeroDev's SDK supports mainnets only, so every deposit uses real funds. Test with a small amount above the minimum.
+</Callout>
+
+Install the packages:
+
+```bash title="Install packages"
+npm install @zerodev/smart-routing-address@1.0.4 @tetherto/wdk-wallet-evm@1.0.0-beta.27 viem
+```
+
+Set these environment variables:
+
+| Variable | Value |
+|---|---|
+| `ZERODEV_PROJECT_ID` | Your ZeroDev project ID |
+| `POLYGON_RPC_URL` | Your Polygon RPC URL |
+| `SEED_PHRASE` | The seed phrase of a test wallet |
+
+The JavaScript snippets below form one ES module. Run them in order.
+
+## 1. Get the wallet address
+
+Create the wallet with a Polygon provider, then read its address. A standard EVM account has the same address on every EVM chain, so it can receive funds on Arbitrum too.
+
+```javascript title="Get the wallet address"
+import WalletManagerEvm from '@tetherto/wdk-wallet-evm'
+import {
+  createSmartRoutingAddress,
+  getSmartRoutingAddressStatus,
+  getTokenAddress,
+  getWithdrawTokensCalls,
+  SMART_ROUTING_ADDRESS_V1_0_0
+} from '@zerodev/smart-routing-address'
+import { formatUnits } from 'viem'
+import { arbitrum, polygon } from 'viem/chains'
+
+const wallet = new WalletManagerEvm(process.env.SEED_PHRASE, {
+  provider: process.env.POLYGON_RPC_URL
+})
+const polygonAccount = await wallet.getAccount(0)
+const userAddress = await polygonAccount.getAddress()
+```
+
+## 2. Create the deposit address
+
+Call `createSmartRoutingAddress()`. This request doesn't send a transaction.
+
+```javascript title="Create the deposit address"
+const { smartRoutingAddress, estimatedFees } = await createSmartRoutingAddress({
+  projectId: process.env.ZERODEV_PROJECT_ID,
+  owner: userAddress,
+  recipient: userAddress,
+  destChain: arbitrum,
+  srcTokens: [{ tokenType: 'USDT', chain: polygon }],
+  slippage: 100,
+  version: SMART_ROUTING_ADDRESS_V1_0_0
+})
+
+console.log('Deposit address:', smartRoutingAddress)
+```
+
+These options control where funds go and who can recover them:
+
+| Option | What it does |
+|---|---|
+| `owner` | The wallet that can withdraw stuck tokens. Use your user's own wallet. |
+| `recipient` | The wallet that receives funds on the destination chain. |
+| `srcTokens` | The tokens and source chains that ZeroDev routes. See [supported chains](https://docs.zerodev.app/smart-routing/features/accept-deposit-from-other-chains). |
+| `slippage` | The maximum slippage for each transfer or swap, in basis points. `100` means 1%. A lower value raises the minimum deposit. |
+
+The same options return the same address. A different `slippage` value returns a different address, so store each address that you show to a user.
+
+## 3. Show the minimum deposit
+
+Read `minDeposit` for the token that your user will send. The value is in the token's base units, and it changes over time.
+
+```javascript title="Read the minimum deposit"
+const usdtOnPolygon = getTokenAddress(polygon.id, 'USDT')
+const usdtRoute = estimatedFees
+  .find((entry) => entry.chainId === polygon.id)
+  ?.data.find((entry) => entry.token.toLowerCase() === usdtOnPolygon.toLowerCase())
+
+if (!usdtRoute) {
+  throw new Error('This route is not available. Do not show the deposit address.')
+}
+
+const minimum = formatUnits(BigInt(usdtRoute.minDeposit), usdtRoute.decimal)
+console.log(`Send at least ${minimum} USDt on Polygon`)
+```
+
+Next to the deposit address, show your user:
+
+- the source chain
+- the token to send
+- the minimum deposit
+
+Call `createSmartRoutingAddress()` again with the same options to refresh the minimum before you show it.
+
+## 4. Track deposits
+
+Call `getSmartRoutingAddressStatus()` to list the deposits that ZeroDev has detected. A new address returns an empty list.
+
+```javascript title="Track deposits"
+function describeDeposit (entry) {
+  if (entry.error) return `Failed: ${entry.error}`
+
+  // ZeroDev can split one deposit into parts that settle separately
+  const parts = entry.splits?.length ? entry.splits : [entry]
+  if (parts.every((part) => part.execution)) return 'Delivered'
+  if (parts.some((part) => part.bridge || part.execution)) return 'In transit'
+  return 'Detected'
+}
+
+const { deposits } = await getSmartRoutingAddressStatus({ smartRoutingAddress })
+
+for (const entry of deposits) {
+  console.log(entry.deposit.transactionHash, describeDeposit(entry))
+}
+```
+
+Check `error` before you check progress. For a split deposit, read `bridge` and `execution` from each entry in `splits`, because the top-level fields stay `null`. Version 1.0.4 of the SDK doesn't include `splits` in its types.
+
+Repeat the call to update your deposit screen. For more than 50 deposits, follow `nextPage`. See [Fetching Status](https://docs.zerodev.app/smart-routing/features/track-deposit-address) for every field.
+
+## 5. Withdraw stuck tokens
+
+Tokens can stay at the deposit address if you didn't list them in `srcTokens`, or if the deposit is below the minimum. The `owner` can withdraw them.
+
+`getWithdrawTokensCalls()` returns the transactions to send. Your user's WDK account sends them on the chain that holds the tokens. The account needs that chain's native token to pay for gas, which is POL on Polygon.
+
+Run this step only when tokens are stuck:
+
+```javascript title="Withdraw stuck tokens"
+const { data } = await getWithdrawTokensCalls({
+  smartRoutingAddress,
+  tokens: [{ chainId: polygon.id, token: usdtOnPolygon }]
+})
+
+const polygonCalls = data.find((entry) => entry.chainId === polygon.id)?.calls ?? []
+
+for (const { to, data: callData, value } of polygonCalls) {
+  const { hash } = await polygonAccount.sendTransaction({ to, data: callData, value })
+  const receipt = await polygonAccount.waitForTransaction(hash)
+
+  if (!receipt.success) {
+    throw new Error(`Withdrawal failed: ${hash}`)
+  }
+}
+```
+
+To withdraw on another chain, create a wallet with that chain's RPC URL and pass that chain's ID and token address.
+
+## Limits
+
+- **Smart accounts:** the `owner` must be able to send transactions on every source chain. A smart account that isn't deployed on a source chain may not be able to withdraw there. This guide uses a standard EVM account for that reason.
+- **Trust:** ZeroDev operates the routing service. Read [what your user trusts ZeroDev with](/sdk/swidge-modules/#zerodev-smart-routing) before you accept deposits.
+
+## Next steps
+
+- [Sponsor deposit fees](https://docs.zerodev.app/smart-routing/features/sponsor-deposit-fees) so your user receives the full amount.
+- [Run contract calls when funds arrive](https://docs.zerodev.app/smart-routing/quickstart#executing-calls-on-arrival) instead of a plain transfer.
+
+---
+
+## Need Help?
+
+<SupportCards />
