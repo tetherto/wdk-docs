@@ -14,6 +14,47 @@ icon: Code
 | [WalletAccountSpark](#walletaccountspark) | Individual Spark wallet account implementation. Implements `IWalletAccount`. | [Constructor](#constructor-1), [Methods](#methods-1), [Properties](#properties) |
 | [WalletAccountReadOnlySpark](#walletaccountreadonlyspark) | Read-only Spark wallet account. | [Constructor](#constructor-1), [Methods](#methods-2) |
 
+See [Local and Network Calls](#local-and-network-calls) for which methods run without network I/O.
+
+## Local and Network Calls
+
+Creating a manager does not connect to Spark. `new WalletManagerSpark(seed, config)` builds the shared read-only client from the configuration, or reuses the `client` passed in `config` as-is; each account builds its own SparkScan client from the same configuration when it is created, if `sparkscan` is configured. The first network work happens in `getAccount(index)`, which creates and syncs the signing wallet through `SparkWallet.getOrCreateWallet`. `WalletManagerSpark.getFeeRates()` returns `{ normal: 0n, fast: 0n }` without I/O, and `getAccountByPath(path)` always throws `UnsupportedOperationError` without network work.
+
+`WalletAccountSpark` extends `WalletAccountReadOnlySpark`. After an account exists, calls that only use the account's keys stay local:
+
+| Call | Notes |
+|------|-------|
+| `account.getAddress()` | Derives the Spark address from the account's identity key. |
+| `account.getIdentityKey()` | Decodes the identity public key from the address. |
+| `account.sign(message)` | Signs with the account's identity key. |
+| `account.verify(message, signature)` | Verifies the signature locally with secp256k1. |
+| `account.quoteSendTransaction(tx)` | Returns `{ fee: 0n }`. |
+| `account.quoteTransfer(options)` | Returns `{ fee: 0n }`. |
+| `account.signTransaction(tx)` | Always throws `UnsupportedOperationError`; Spark transfers are signed collaboratively with Spark operators. |
+| `account.createSparkSatsInvoice(options)`, `account.createSparkTokensInvoice(options)` | Builds and signs the invoice with the account's identity key. |
+| `account.isOptimizationInProgress()` | Reads the SDK's in-memory optimization flag; no I/O. |
+| `account.toReadOnlyAccount()` | Builds the read-only account and its client without querying Spark. |
+
+These calls reach Spark, the SSP, or SparkScan:
+
+| Call | Network target |
+|------|----------------|
+| `account.getBalance()` | SparkScan when `sparkscan` is configured; otherwise the Spark coordinator |
+| `account.getBalanceDetails()`, `account.getTokenBalance(tokenAddress)`, `account.syncWalletBalance()` | Spark coordinator |
+| `account.sendTransaction(tx)`, `account.transfer(options)`, `account.withdraw(options)`, `account.paySparkInvoice(invoices)` | Spark coordinator; withdrawals also use the SSP |
+| `account.getTransaction(hash)`, `account.getTransactionReceipt(hash)`, `account.getTransfers(options)`, `account.waitForTransaction(hash, options)`, `account.getSparkInvoices(params)` | Spark coordinator |
+| `account.getSingleUseDepositAddress()`, `account.getStaticDepositAddress()`, `account.getUnusedDepositAddresses(options)`, `account.getStaticDepositAddresses()`, `account.getUtxosForDepositAddress(options)`, `account.getStaticDepositStatus(options)`, `account.getStaticDepositStatuses(optionsList)` | Spark coordinator |
+| `account.claimDeposit(txId)`, `account.getClaimStaticDepositQuote(options)`, `account.claimStaticDeposit(txId, options)` | SSP; the Spark coordinator too when `outputIndex` is omitted |
+| `account.getInstantStaticDepositQuote(options)`, `account.claimInstantStaticDeposit(txId, options)` | SSP |
+| `account.refundStaticDeposit(options)` | Spark coordinator |
+| `account.createLightningInvoice(options)`, `account.getLightningReceiveRequest(invoiceId)`, `account.getLightningSendRequest(requestId)` | Spark coordinator |
+| `account.payLightningInvoice(options)` | Spark coordinator; the SSP fee estimate when no quote is supplied |
+| `account.quotePayLightningInvoice(options)` | SSP |
+| `account.quoteWithdraw(options)` | SSP |
+| `account.cleanupConnections()` | Closes the Spark connections; `dispose()` calls it as well |
+
+`WalletAccountReadOnlySpark` follows the same split: its constructor builds a read-only client without connecting; `getAddress()`, `getIdentityKey()`, `verify()`, `quoteSendTransaction()`, and `quoteTransfer()` stay local; `getBalance()`, `getTokenBalance()`, `getTransaction(hash)`, `getTransactionReceipt(hash)`, `getTransfers(options)`, `waitForTransaction(hash, options)`, `getSparkInvoices(params)`, `getUnusedDepositAddresses(options)`, `getStaticDepositAddresses()`, and `getUtxosForDepositAddress(options)` reach Spark or SparkScan.
+
 ## WalletManagerSpark
 
 The main class for managing Spark wallets.
