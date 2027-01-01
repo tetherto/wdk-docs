@@ -15506,6 +15506,10 @@ The `sendTransaction` method returns a [transaction result object](/sdk/core-mod
 
 Returning from send or transfer proves submission to that module's provider or relay, not inclusion or successful execution. Wait for the required finality and inspect `success` before releasing goods or committing dependent state.
 
+<Callout type="warn">
+On TON, `success` covers only the sender's wallet transaction. It can be `true` even if the payment bounces back, for example because the recipient address has no contract. Confirm that the payment reached the recipient before releasing goods.
+</Callout>
+
 ## Track Transaction Finality
 
 Base Wallet v1.0.0-beta.17 defines `getTransaction(hash)` for one normalized lookup and `waitForTransaction(hash, options)` for polling until the requested finality. The common receipt reports `pending`, `confirmed`, `final`, or `dropped`; concrete wallet modules can add native chain fields.
@@ -15575,6 +15579,7 @@ async function sendCrossChainPayments(wdk) {
   const tonReceipt = await tonAccount.waitForTransaction(tonResult.hash, {
     target: 'final'
   })
+  // `success` covers only the sender's wallet transaction, so a bounced payment still passes this check.
   if (tonReceipt.finality === 'dropped' || tonReceipt.success === false) {
     throw new Error('TON payment did not complete successfully')
   }
@@ -48192,6 +48197,8 @@ if (receipt) {
 Looks up the signed message-body hash returned by `sendTransaction()` or `transfer()` through TON Center v3, then retrieves the native TON transaction through the configured `tonClient`.
 
 TON Center indexes a transaction only after block inclusion. A found transaction is therefore `confirmed`, or `final` when TON Center supplies `mc_block_seqno`; this API does not expose a `pending` or `dropped` state. `success` is `false` for aborted or failed compute/action phases, `true` for a successful generic transaction, and `undefined` when the native result cannot determine execution success. The receipt also exposes the masterchain block, total fee when available, and native `transaction`.
+
+`success` covers only the wallet's own transaction, not delivery. It can be `true` when a native TON payment bounces back, for example because the recipient address has no contract, or when a Jetton transfer fails in the sender's Jetton wallet. Confirm that the payment reached the recipient before treating it as complete.
 
 **Returns:** `Promise\<TransactionReceipt & TonTransactionDetails\>`
 
