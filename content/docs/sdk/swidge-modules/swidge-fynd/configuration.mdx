@@ -1,0 +1,61 @@
+---
+title: Fynd Swidge Configuration
+description: Choose hosted or self-hosted routing, configure Ethereum InBlock and limit swap fees.
+docType: reference
+schemaType: TechArticle
+---
+
+<LegalNote kind="community" />
+
+Use these options with the [source preview](/sdk/swidge-modules/swidge-fynd/usage#source-setup). Set `chainId` to a supported numeric EVM chain ID. Each instance uses one chain. Call `getSupportedChains()` for the module's list and check your RPC network separately.
+
+## Choose an endpoint
+
+| Deployment | Settings | Request path |
+| --- | --- | --- |
+| Hosted Fynd | Supply the raw `apiKey` without a `Bearer` prefix. The default host is `https://fynd-api.propellerheads.xyz`. | `/v1/{slug}` |
+| Your proxy | Set `baseUrl` to a trusted proxy that adds the hosted key. Omit the key on the client. | `/v1/{slug}` |
+| Self-hosted Fynd | Set `selfHostedUrl` for one chain. Omit both `apiKey` and `baseUrl`. | `/v1` |
+
+Use HTTPS except for local development on loopback. Omit credentials, query strings, fragments and the versioned path from the URL. The module sends any configured key to the selected host. Keep it on a trusted backend.
+
+## Account and timing
+
+| Option | Default | Behavior |
+| --- | --- | --- |
+| `quoteSender` | Unset | Nonzero public address for quotes without a wallet. A connected account takes precedence. |
+| `timeoutMs` | `10000` | Request timeout including the response body. All token pages share one timeout. |
+| `approvalTimeoutMs` | `180000` | Time to wait for each approval. Expiry does not cancel it. |
+| `deadlineSeconds` | `120` | Starts when execution requests each quote. Quoting and signing consume part of this window. The router rejects an expired swap. |
+
+## Ethereum InBlock
+
+By default the module accepts only the pinned Tycho router for the chain. On Ethereum, `jitRouter: true` also permits the Fynd InBlock router. The hosted service selects the router per quote and requires an enrolled API key for InBlock. On a self-hosted server, configure `JIT_ROUTER_ADDRESS` to enable it. Other chains ignore this option.
+
+Each router has its own allowance. InBlock can replace the quoted route in the same block. For an InBlock target, the module uses the account's provider to estimate gas for signed calldata and adds 41,000 gas. The wallet must honor the supplied gas limit. The displayed fee estimate excludes that extra headroom.
+
+## Fee limits
+
+Pass nonnegative safe integers or `bigint` values within the `uint256` range in basis points (100 equals 1%). Both limits default to unset. A per-call value in `swidge(options, limits)` overrides the corresponding default. Omitted or `undefined` values inherit it. Zero is an active cap. Equality passes.
+
+- **`maxProtocolFeeBps`** compares the quoted router fee with gross output. Additional fees on positive slippage can increase the settled fee.
+- **`maxNetworkFeeBps`** compares gas limit times the maximum gas rate with the input's native value. For ERC-20 input, the module requests a separate gross quote into the native asset. It fixes the checked gas parameters on the transaction.
+
+A network cap needs a complete estimate, a provider with gas and fee data, and no pending approval requirement. Only direct Tycho swaps on chain IDs `1`, `56`, `137` and `5042` can qualify in this snapshot. An InBlock target, a required approval or an incomplete estimate prevents the check and raises `FEE_ESTIMATE_UNAVAILABLE`.
+
+## Next Steps
+
+<Cards>
+<Card title="Execute a Swap" href="/sdk/swidge-modules/swidge-fynd/guides/execute-swidge">
+Confirm the request and handle approvals.
+</Card>
+<Card title="API Reference" href="/sdk/swidge-modules/swidge-fynd/api-reference">
+Inspect fee entries and error reasons.
+</Card>
+</Cards>
+
+---
+
+## Need Help?
+
+<SupportCards />

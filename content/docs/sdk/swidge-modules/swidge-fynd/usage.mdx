@@ -1,0 +1,81 @@
+---
+title: Fynd Swidge Usage
+description: Set up the Fynd source preview and request a same-chain quote without signing a transaction.
+docType: how-to
+schemaType: TechArticle
+---
+
+<LegalNote kind="community" />
+
+## Source setup
+
+The Fynd alpha is unpublished. Download the [source at `73dd8326`](https://github.com/propeller-heads/fynd-tether-wdk/tree/73dd8326ee4b8354d31fe12859b55a9056ebe4f1) and open its root directory. These examples use Node.js 22.23.4 and pnpm 11.18.0. Install the locked dependencies, including development dependencies, in that directory.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+```
+
+Run the examples inside the checkout so Node can import the package by its own name. The lockfile supplies WDK Core `1.0.0-beta.19`, the EVM wallet `1.0.0-beta.21` and ethers `6.17.0`. Core and Fynd must resolve the same copy of `@tetherto/wdk-wallet` for protocol registration.
+
+## Preview a swap
+
+Get a [hosted API key](https://github.com/propeller-heads/fynd/blob/main/docs/get-started/hosted-api.md#get-an-api-key) and set `FYND_API_KEY` in a server-side environment. Use a key without [InBlock](/sdk/swidge-modules/swidge-fynd/configuration#ethereum-inblock) enrollment for this example. Set `SENDER` to the intended sender's public Ethereum address. No seed or private key is needed.
+
+Save this as `quote.mjs` in the checkout and run `node quote.mjs`. Without token inputs it lists the available tokens. Choose two distinct addresses from the list, set `FROM_TOKEN`, `TO_TOKEN` and `AMOUNT_IN`, then run it again. Supply the input amount as a positive integer in the input token's smallest units.
+
+```js
+import FyndSwidgeProtocol from '@propellerheads/wdk-protocol-swidge-fynd'
+
+const { FYND_API_KEY, SENDER, FROM_TOKEN, TO_TOKEN, AMOUNT_IN } = process.env
+if (!FYND_API_KEY || !SENDER) throw new Error('Set FYND_API_KEY and SENDER')
+
+const fynd = new FyndSwidgeProtocol(undefined, {
+  chainId: 1,
+  apiKey: FYND_API_KEY,
+  quoteSender: SENDER
+})
+const tokens = await fynd.getSupportedTokens()
+if (!FROM_TOKEN && !TO_TOKEN) {
+  console.table(tokens.map(({ address, symbol, decimals }) => ({ address, symbol, decimals })))
+} else {
+  const find = address => tokens.find(t => t.address.toLowerCase() === address?.toLowerCase())
+  const input = find(FROM_TOKEN)
+  const output = find(TO_TOKEN)
+  if (!input || !output || input === output || !AMOUNT_IN) {
+    throw new Error('Choose two different listed addresses and set AMOUNT_IN')
+  }
+
+  const request = {
+    fromToken: input.address,
+    toToken: output.address,
+    fromTokenAmount: BigInt(AMOUNT_IN),
+    recipient: SENDER,
+    slippage: 0.005
+  }
+  const quote = await fynd.quoteSwidge(request)
+  console.dir({ request, quote }, { depth: null })
+}
+```
+
+## Read the preview
+
+Check the chain, addresses and decimals before displaying amounts. The zero address represents the native asset. Verify both token contracts independently. Fee-on-transfer and rebasing tokens are unsupported. A listing alone does not establish liquidity for your amount.
+
+`toTokenAmount` is the expected net output and `toTokenAmountMin` is this quote's executable minimum. Both use the output token's smallest units. Without an account, the module cannot check allowance or estimate the full network cost. It applies no fee caps during a preview.
+
+## Next Steps
+
+<Cards>
+<Card title="Execute a Swap" href="/sdk/swidge-modules/swidge-fynd/guides/execute-swidge">
+Register Fynd on a wallet and confirm a swap.
+</Card>
+<Card title="API Reference" href="/sdk/swidge-modules/swidge-fynd/api-reference">
+Look up token identifiers, amount units and quote fields.
+</Card>
+</Cards>
+
+---
+
+## Need Help?
+
+<SupportCards />

@@ -1,0 +1,88 @@
+---
+title: Fynd Swidge API Reference
+description: Look up Fynd swap inputs, quote and fee fields, transaction status and execution errors.
+docType: reference
+schemaType: APIReference
+icon: Code
+---
+
+<LegalNote kind="community" />
+
+Use these imports in the [source checkout](/sdk/swidge-modules/swidge-fynd/usage#source-setup).
+
+```js
+import FyndSwidgeProtocol, { FyndExecutionError, SwidgeError } from '@propellerheads/wdk-protocol-swidge-fynd'
+```
+
+`new FyndSwidgeProtocol(account, config)` accepts a full or read-only WDK EVM account with allowance support. Pass `undefined` for discovery and supply `config.quoteSender` for accountless quotes. See [configuration](/sdk/swidge-modules/swidge-fynd/configuration) for required settings.
+
+## Methods
+
+| Method | Promise resolves to |
+| --- | --- |
+| `getSupportedChains()` | The module's EVM chains with `id`, `name`, `type` and `nativeToken`. |
+| `getSupportedTokens(options?)` | The native token and Fynd tokens with quality 100 and zero transfer tax, including addresses and decimals. `fromToken` excludes that address. A `fromChain` or `toChain` hint for another network returns an empty list. |
+| `quoteSwidge(options)` | A nonbinding `FyndSwidgeQuote`. No signing, approval or fee-cap checks. |
+| `swidge(options, limits?)` | A `FyndSwidgeResult` after broadcast. Requires an ordinary, non-delegated EVM account that can sign typed data. |
+| `getSwidgeStatus(id, options?)` | A status and one source transaction for the supplied hash. Requires a connected wallet provider. Any `fromChain` and `toChain` hints must match the configured chain. |
+
+## Swap options
+
+| Field | Meaning |
+| --- | --- |
+| `fromToken`, `toToken` | Distinct EVM addresses. Use the zero address for the native asset. The module also normalizes the all-`e` native address to zero. |
+| `fromTokenAmount` | Positive input amount in the input token's smallest units. Use a `bigint` or a safe integer. |
+| `minAmountOut` | Independent floor in output units. Optional for preview, required and positive for execution. |
+| `recipient` | Nonzero EVM recipient, defaulting to the sender. The configured chain's pinned router addresses are rejected. |
+| `slippage` | Fraction from 0 inclusive to 1 exclusive. The default `0.005` means 0.5%. The minimum check uses each fresh quote's net output and truncates the fraction to six decimal places. |
+| `toChain` | Optional configured chain ID, its numeric string or its Fynd slug. |
+
+The module rejects `toTokenAmount` and `refundAddress`. Wrapped native tokens follow ERC-20 rules. Exclude fee-on-transfer and rebasing tokens.
+
+## Quotes and results
+
+Both results include `fromTokenAmount`, expected net `toTokenAmount`, executable minimum `toTokenAmountMin`, itemized `fees` and `networkFeeComplete`. Optional `priceImpact` is a fraction. A result describes the last quote, not the final amount received.
+
+- The protocol fee is already included in the output. A network entry uses native units and is separate. Keep these amounts in their own denominations.
+- If `networkFeeComplete` is false, costs may be missing. An absent network entry does not mean gas is free. Execution includes confirmed approval costs in the network amount.
+
+Execution adds `id` and `hash` (the same swap transaction hash) and `transactions` with each known hash, chain and type (`approval` or `source`).
+
+## Status
+
+A confirmed or final receipt with a boolean success flag maps to `completed` or `failed`. Other receipts, including dropped ones, map to `pending`. A missing transaction raises `NoSuchElementError`. The lookup does not verify that the hash belongs to Fynd, follow replacements or establish irreversible finality.
+
+## Execution errors
+
+Handle `FyndExecutionError` before its parent `SwidgeError`. Inspect `stage`, `reason`, `transactions`, `submissionUnknown` and `cause` before [retrying](/sdk/swidge-modules/swidge-fynd/guides/execute-swidge#check-before-retrying).
+
+| Signal | Action |
+| --- | --- |
+| `BROADCAST_OUTCOME_UNKNOWN` | Check for a submission even if no hash was recorded. |
+| `APPROVAL_TIMEOUT` or `APPROVAL_FAILED` | Inspect the approval receipts and current allowance. |
+| `SLIPPAGE_TOO_HIGH` or `COULD_NOT_MET_THRESHOLD` | Get a new quote and review the minimum with the user. |
+| `NO_ROUTE_FOUND` or `INSUFFICIENT_LIQUIDITY` | Revisit the pair or amount. |
+| `UNSUPPORTED_ROUTER` | Check Ethereum InBlock enrollment and router settings. |
+| `FEE_ESTIMATE_UNAVAILABLE` | Check the provider, allowance and [network cap requirements](/sdk/swidge-modules/swidge-fynd/configuration#fee-limits). |
+| `EXECUTION_IN_PROGRESS` | Wait for the current execution from that account to return. |
+
+A failed simulation can raise `FyndExecutionError` before broadcast. Even when `submissionUnknown` is false, earlier approvals can remain valid. If a fee check fails after approval, inspect `cause` for the underlying error.
+
+Validation, provider and wallet errors can propagate directly, including `MaximumFeeExceededError` for a breached cap. Handle unknown errors and reason strings too.
+
+## Next Steps
+
+<Cards>
+<Card title="Usage" href="/sdk/swidge-modules/swidge-fynd/usage">
+Discover tokens and request a preview.
+</Card>
+<Card title="Execute a Swap" href="/sdk/swidge-modules/swidge-fynd/guides/execute-swidge">
+Handle approvals and uncertain submissions.
+</Card>
+</Cards>
+
+---
+
+## Need Help?
+
+<SupportCards />
