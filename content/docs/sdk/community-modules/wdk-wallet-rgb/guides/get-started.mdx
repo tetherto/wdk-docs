@@ -1,79 +1,43 @@
 ---
 title: Get started with the RGB wallet
-description: Install @utexo/wdk-wallet-rgb 2.0.3 and create its single on-chain RGB account.
+description: Install the UTEXO on-chain RGB wallet release candidate and verify its Node.js import.
 docType: how-to
 schemaType: TechArticle
 ---
 
-This guide installs the documented release, creates a durable local wallet, and reads its first address.
+Install [`@utexo/wdk-wallet-rgb@3.0.0-rc.4`](https://www.npmjs.com/package/@utexo/wdk-wallet-rgb/v/3.0.0-rc.4) for a new on-chain RGB integration. This is a release candidate with a different API and wallet directory format from 2.x.
 
 <LegalNote kind="community" />
 
 ## 1. Check the target runtime
 
-The v2.0.3 dependency set publishes native artifacts for Linux x64, Linux arm64, and macOS arm64. It does not publish a verified Windows or Intel macOS artifact, and the package does not declare a Node.js engine range.
-
-Test installation and native loading on the exact deployment target before integrating wallet state.
+For Node.js, use 22.21.0 or later in the 22.x series, or 24.9.0 or later. The package supplies macOS arm64 and x64, Linux glibc arm64 and x64, and Linux musl x64 addons. Linux glibc hosts require glibc 2.34 or later on x64 and 2.38 or later on arm64. For Bare 1.37.1 or later, see UTEXO's [desktop and mobile setup](https://github.com/UTEXO-Protocol/wdk-wallet-rgb/blob/fd78fec5d945e7539a72dabe558ceabcee01b954/CANDIDATE.md#build-and-use).
 
 ## 2. Install the released package
 
 ```bash
-npm install @utexo/wdk-wallet-rgb@2.0.3
+npm install --save-exact @utexo/wdk-wallet-rgb@3.0.0-rc.4
 ```
 
-## 3. Choose durable state and services
+The package installs its pinned native addon packages as dependencies. Check the Node.js import from the project where you installed it.
 
-Create an app-private, persistent directory. Configure an indexer and transport endpoint for the same network.
-
-```js
-import WalletManagerRgb from '@utexo/wdk-wallet-rgb'
-
-const seedPhrase = await loadSeedFromSecretStorage()
-
-const manager = new WalletManagerRgb(seedPhrase, {
-  network: 'regtest',
-  dataDir: '/app-private/wdk/rgb-onchain',
-  indexerUrl: 'tcp://127.0.0.1:50001',
-  transportEndpoint: 'rpc://127.0.0.1:3000/json-rpc',
-})
+```bash
+node --input-type=module -e "import WalletManagerRgb from '@utexo/wdk-wallet-rgb'; console.log(typeof WalletManagerRgb)"
 ```
 
-`loadSeedFromSecretStorage()` represents your application's secret-management boundary. Do not embed a mnemonic in source, logs, telemetry, or crash reports.
+The command prints `function`. It checks module loading without opening a wallet.
 
-## 4. Get the account
+<span id="3-choose-durable-state-and-services" />
+<span id="4-get-the-account" />
 
-RGB supports only account index `0`.
+## Configure the wallet
 
-```js
-try {
-  const account = await manager.getAccount(0)
-  const address = account.getAddress()
+Use UTEXO's [integration guide](https://github.com/UTEXO-Protocol/wdk-wallet-rgb/blob/fd78fec5d945e7539a72dabe558ceabcee01b954/CANDIDATE.md#build-and-use) for network settings, account setup, and transaction authorization. The [API declarations](https://github.com/UTEXO-Protocol/wdk-wallet-rgb/blob/fd78fec5d945e7539a72dabe558ceabcee01b954/onchain.d.ts) describe the version 3 configuration and methods.
 
-  console.log('RGB-aware Bitcoin address:', address)
-} finally {
-  manager.dispose()
-}
-```
+<span id="5-verify-recovery-before-funding" />
 
-`getAddress()` is synchronous in the released runtime. Using `await` on its value is harmless, but it is not required.
+## Move from 2.x
 
-## 5. Verify recovery before funding
+Create a fresh, app-private wallet directory for version 3. Version 3 cannot open a 2.x wallet directory or restore a 2.x encrypted backup. Keep the original SDK and complete wallet state until you have reconciled the existing wallet. See [UTEXO's migration notes](https://github.com/UTEXO-Protocol/wdk-wallet-rgb/blob/fd78fec5d945e7539a72dabe558ceabcee01b954/MIGRATION.md) for compatibility and recovery details.
 
-Before using real funds:
-
-1. Register and synchronize the wallet against trusted services.
-2. Create an encrypted backup.
-3. Restore into an empty test directory with the same seed.
-4. Confirm addresses, assets, balances, transfers, and UTXOs.
-5. Repeat on the exact deployment runtime.
-
-<Callout type="warn">
-Do not assume the seed alone restores RGB state. Preserve and test recovery of `dataDir` and encrypted backups.
-</Callout>
-
-## Next steps
-
-- [Manage account storage](/sdk/community-modules/wdk-wallet-rgb/guides/manage-account-storage)
-- [Issue and receive assets](/sdk/community-modules/wdk-wallet-rgb/guides/issue-receive-assets)
-- [Back up, restore, and migrate](/sdk/community-modules/wdk-wallet-rgb/guides/backup-restore-migrate)
-- [Configuration](/sdk/community-modules/wdk-wallet-rgb/configuration)
+For an existing 2.0.3 installation, see the [version 2.0.3 guides](/sdk/community-modules/wdk-wallet-rgb/usage).

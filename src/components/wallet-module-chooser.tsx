@@ -316,8 +316,7 @@ const walletModules: WalletModule[] = [
     goals: ["assets"],
     packageName: "@utexo/wdk-wallet-rgb",
     docsHref: "/sdk/community-modules/wdk-wallet-rgb",
-    apiHref: "/sdk/community-modules/wdk-wallet-rgb/api-reference",
-    bestFor: "RGB assets on Bitcoin with local RGB wallet state.",
+    bestFor: "RGB assets on Bitcoin with local wallet state. The current npm release is a release candidate.",
     chooseWhen: [
       "You need RGB asset issuance, balances, or transfers.",
       "Your app can persist RGB state in an app-private data directory.",
