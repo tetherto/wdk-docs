@@ -26,7 +26,7 @@
 
 ```bash
 npm install @tetherto/wdk-wallet-tron
-npm install @tetherto/wdk-wallet-tron-gasfree  # for gas-free variant
+npm install @tetherto/wdk-wallet-tron-gasfree@1.0.0-beta.16  # for gas-free variant
 ```
 
 ```javascript
@@ -44,8 +44,8 @@ import WalletManagerTronGasfree from '@tetherto/wdk-wallet-tron-gasfree'
 - **Token standard**: TRC20 via `transfer()`
 - **USD₮ address**: `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`
 - ⚠️ TRON USD₮ has the same non-standard `transfer()` as Ethereum USD₮ (no bool return)
-- **Fee model**: Energy + Bandwidth costs (not simple gas like EVM)
-- `signTransaction()` returns the exported `TronSignedTransaction` type.
+- **Fee model**: Energy and bandwidth. The TRC20 transfer cap uses full-price energy plus estimated bandwidth.
+- The standard wallet supports `signTypedData()` for TIP-712 data. `signTransaction()` returns the exported `TronSignedTransaction` type.
 - `quoteSendTransaction()` and `sendTransaction()` accept that signed object; send forwards it unchanged to `tronWeb.trx.sendRawTransaction()` and rechecks `transactionMaxFee`.
 - ⚠️ WDK does not refresh the reference block or expiration, re-sign a supplied signed transaction, or repeat the unsigned owner-address check. Validate ownership and submit while it remains valid.
 
@@ -61,7 +61,7 @@ const wallet = new WalletManagerTron(seedPhrase, {
 
 ## Key Details — wallet-tron-gasfree
 
-- Same derivation and key type as wallet-tron
+- Same derivation and key type as wallet-tron. A direct or registered signer must support typed-data signing to sign GasFree permits.
 - **Gas-free**: Service provider covers transaction fees for TRC20 transfers
 - GasFree beta.10 accepts TRON RPC URL/`TronWeb` arrays and `retries`, sharing the initialized provider across manager-derived accounts. This is RPC failover, not an array of GasFree relay endpoints. Standard TRON beta.14 also shares its manager provider.
 - Configure `chainId`, `gasFreeProvider`, `serviceProvider`, and `verifyingContract`. Supply both `gasFreeApiKey` and `gasFreeApiSecret` only when your provider requires signed requests. The module signs requests in-process, so keep the secret in a trusted backend. Browser, mobile and distributed desktop apps must proxy authenticated GasFree requests through that backend.

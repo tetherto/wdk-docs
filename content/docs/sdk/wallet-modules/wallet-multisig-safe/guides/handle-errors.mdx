@@ -16,10 +16,12 @@ Prerequisites: an [initialized account](/sdk/wallet-modules/wallet-multisig-safe
 | `ConfigurationError` | Check Safe module version, identity options and fee-mode requirements. For token-paid operations, review the [token paymaster checks](/sdk/wallet-modules/wallet-multisig-safe/configuration#token-paymaster-checks). |
 | `HashMismatchError` | Reconcile the coordinator payload with the reviewed proposal or message ID before signing again. Approval, rejection and execution verify the requested proposal ID. |
 | Owner validation failure | Verify the selected derivation path and current Safe owner set. |
-| Missing proposal/message | The default hosted service rejects unknown identifiers with a plain `Error`, including bulk and readiness lookups. Approval, rejection and execution can surface that error instead of `NoSuchElementError`. Confirm the identifier and coordinator; do not replace a failed lookup with approval. |
+| Missing proposal or message | Lookup returns `null` for the missing item. Bulk results keep a null entry for its ID, and `isReadyToExecute()` returns `false` for a missing proposal. Approval, rejection, and execution require a stored item and throw `NoSuchElementError` if it is absent. Check the ID and coordinator before retrying. |
 | Default service configuration error | Supply a hosted `safeApiKey` without a URL, or a self-hosted/proxy `txServiceUrl`. The key is not forwarded with a URL. Hosted mode also requires a chain supported by API Kit 4.0.1. |
 | Insufficient confirmations | Collect the required owners' approvals before execution. |
-| Paymaster prefund / AA50 failure | Check Safe token funds and paymaster configuration. |
+| Paymaster prefund / AA50 failure | Check the Safe’s token funds and paymaster configuration. |
+| `ValueError` when proposing a token-paid transfer above its configured cap | Review the fee in paymaster token base units. The transfer is rejected before signing if the cost exceeds `transferMaxFee`. Approve a new cap before retrying. |
+| `AbstractionKitError` | Check the returned paymaster data and the approved token amount. An uncapped token flow can fail when the final fee exceeds the amount approved. |
 | No receipt after submission | Inspect the existing UserOperation before creating or resubmitting a proposal. |
 
 Import public error classes before using them in handling logic:

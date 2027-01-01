@@ -7,7 +7,7 @@ schemaType: TechArticle
 
 This guide covers [configuration errors](#handle-configuration-errors), [fee caps](#manage-fee-caps), [invalid payment instructions](#handle-invalid-payment-instructions), [paymaster failures](#handle-paymaster-failures), [transaction status](#handle-transaction-status-errors), [signed broadcasts](#handle-signed-transaction-broadcasts), and [cleanup](#dispose-of-sensitive-data).
 
-Beta.5 exports public error classes from the package root. Use `instanceof` checks, rethrow unfamiliar errors, and avoid branching on message text. `ConfigurationError` was removed; missing required paymaster fields now raise `ValueError`.
+Import public error classes from the package root. Use `instanceof` checks and rethrow unfamiliar errors.
 
 ## Handle Configuration Errors
 
@@ -117,18 +117,18 @@ try {
 }
 ```
 
-For unsigned flows, keep trusted paymaster payment amounts at or below `Number.MAX_SAFE_INTEGER`. Beta.5 still converts the decoded `u64` through `Number` before returning a `bigint`, so larger amounts can round in quotes and cap comparisons. Signed-fee decoding uses `bigint` directly.
+For unsigned flows, keep payment amounts including any buffer at or below `Number.MAX_SAFE_INTEGER`. The wallet converts the prepared payment through `Number` before returning a `bigint`. Larger amounts can round in quotes and cap comparisons. Signed-fee decoding uses `bigint` directly.
 
 ### Dispose of sensitive data
 
-Call [`dispose()`](/sdk/wallet-modules/wallet-solana/api-reference#dispose-1) when owned accounts and managers are no longer needed:
+Call [`dispose()`](/sdk/wallet-modules/wallet-solana-gasless/api-reference#dispose) when owned accounts and managers are no longer needed:
 
 ```javascript title="Dispose wallet resources"
 account.dispose()
 wallet.dispose()
 ```
 
-Read-only accounts do not hold private keys. Disposing an owned account clears the keys held by its standard Solana account.
+Read-only accounts do not hold private keys. An owned account disposes its internally created signer. For a supplied signer, account disposal calls signer disposal only if you set `shouldWipeSignerOnDisposal`. Otherwise, dispose the signer after its final use.
 
 ## Next Steps
 

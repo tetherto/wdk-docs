@@ -7,7 +7,7 @@ icon: Code
 ---
 
 <Callout type="info">
-This page documents the published `@tetherto/wdk-wallet-solana-gasless@1.0.0-beta.6` type declarations and runtime behavior.
+This page documents the published `@tetherto/wdk-wallet-solana-gasless@1.0.0-beta.10` type declarations and runtime behavior.
 </Callout>
 
 ## Imports
@@ -27,13 +27,13 @@ import {
 
 | Export | Kind | Description |
 |--------|------|-------------|
-| `WalletManagerSolanaGasless` | Class, default export | Derives Solana gasless accounts from a seed. |
+| `WalletManagerSolanaGasless` | Class, default export | Derives Solana gasless accounts from a seed or Solana signer. |
 | `WalletAccountSolanaGasless` | Class | Owned account with signing, sending, SPL transfer, quote, and read methods. |
 | `WalletAccountReadOnlySolanaGasless` | Class | Read-only account for balances, quotes, receipts, and signature verification. |
 | `KeyPair` | Type | Raw account key pair shape inherited from `@tetherto/wdk-wallet`. |
 | `SolanaGaslessWalletConfig` | Type | Solana wallet config plus required paymaster options. |
 | `SolanaGaslessWalletPaymasterConfig` | Type | Paymaster endpoint, address, and token configuration. |
-| `SolanaGaslessWalletPaymasterConfigOverrides` | Type | Per-call overrides for paymaster token and fee caps. |
+| `SolanaGaslessWalletPaymasterConfigOverrides` | Type | Per-call overrides for paymaster token, payment buffer, and fee caps. |
 | `PaymasterTokenConfig` | Type | Paymaster fee token configuration. |
 | `SolanaTransaction` | Type | Simple Solana transaction input or transaction message input inherited from the Solana wallet module. |
 | `SolanaTransactionReceipt` | Type | Return type for `getTransactionReceipt()`. |
@@ -48,36 +48,38 @@ import {
 
 ## WalletManagerSolanaGasless
 
-Derives and returns owned Solana gasless accounts from a BIP-39 mnemonic or raw 16–64-byte seed for SLIP-0010 derivation. Extends `WalletManager` from `@tetherto/wdk-wallet`. The manager shares one Solana RPC client and one Kora paymaster client across derived accounts and their read-only conversions.
+Derives and returns owned Solana gasless accounts from a seed or Solana signer. Extends `WalletManager` from `@tetherto/wdk-wallet`. The manager shares one Solana RPC client and one Kora paymaster client across derived accounts and their read-only conversions.
 
 ### Constructor
 
 ```typescript
 new WalletManagerSolanaGasless(
-  seed: string | Uint8Array,
+  seedOrSigner: string | Uint8Array | ISignerSolana,
   config?: SolanaGaslessWalletConfig
 )
 ```
 
 **Parameters:**
 
-- `seed`: BIP-39 mnemonic seed phrase or raw 16–64-byte seed for SLIP-0010 derivation.
+- `seedOrSigner`: BIP-39 mnemonic, raw 16–64-byte seed, or a Solana signer that supports account derivation.
 - `config`: Solana RPC and Kora-compatible paymaster configuration.
 
 ### Methods
 
 | Method | Description | Returns |
 |--------|-------------|---------|
-| `getAccount(index?)` | Returns the account at the default Solana derivation path for the given index. | `Promise<WalletAccountSolanaGasless>` |
-| `getAccountByPath(path)` | Returns the account at a specific SLIP-0010 derivation path. | `Promise<WalletAccountSolanaGasless>` |
+| `getAccount(index?, options?)` | Returns the account at the default Solana derivation path for the given index. | `Promise<WalletAccountSolanaGasless>` |
+| `getAccount(signerName)` | Uses the registered signer directly, including a fixed signer. | `Promise<WalletAccountSolanaGasless>` |
+| `getAccountByPath(path, options?)` | Returns the account at a specific SLIP-0010 derivation path. | `Promise<WalletAccountSolanaGasless>` |
 
 #### getAccount
 
 ```typescript
-getAccount(index?: number): Promise<WalletAccountSolanaGasless>
+getAccount(index?: number, options?: { signerName?: string }): Promise<WalletAccountSolanaGasless>
+getAccount(signerName: string): Promise<WalletAccountSolanaGasless>
 ```
 
-Returns the account for `m/44'/501'/index'/0'`. If `index` is omitted, the module uses `0`.
+Derives `index'/0'` from the selected signer, with `0` as the default index. With the seed-based root, the full path is `m/44'/501'/index'/0'`. Register a caller-owned signer through `addSigner(name, signer)`. Pass its registered name as the first argument to use it directly, or pass `{ signerName }` with an index to derive from its root.
 
 ```javascript title="Get the first account"
 const wallet = new WalletManagerSolanaGasless(seedPhrase, config)
@@ -87,14 +89,16 @@ const account = await wallet.getAccount(0)
 #### getAccountByPath
 
 ```typescript
-getAccountByPath(path: string): Promise<WalletAccountSolanaGasless>
+getAccountByPath(path: string, options?: { signerName?: string }): Promise<WalletAccountSolanaGasless>
 ```
 
-Returns the account at a specific Solana SLIP-0010 derivation path.
+Derives the supplied SLIP-0010 path relative to the selected signer’s root. Pass `{ signerName }` to derive from a registered signer. Derivation requires a derivable signer.
 
 ```javascript title="Get an account by path"
 const account = await wallet.getAccountByPath("0'/0'/1'")
 ```
+
+Call `wallet.dispose()` when done. The manager disposes the default signer it created from a seed. Dispose supplied and registered signers separately. Explicitly dispose any retained accounts before disposing their caller-owned signer.
 
 ## WalletAccountSolanaGasless
 
@@ -108,28 +112,29 @@ new WalletAccountSolanaGasless(
   path: string,
   config: SolanaGaslessWalletConfig
 )
+new WalletAccountSolanaGasless(signer: ISignerSolana, config: SolanaGaslessWalletConfig & SignerOptions)
 ```
 
 **Parameters:**
 
 - `seed`: BIP-39 mnemonic seed phrase or raw 16–64-byte seed for SLIP-0010 derivation.
 - `path`: SLIP-0010 derivation path, for example `"0'/0'/0'"`.
+- `signer`: A Solana account signer. Import signer classes and the `ISignerSolana` type from `@tetherto/wdk-wallet-solana-gasless/signers`.
 - `config`: Solana RPC and Kora-compatible paymaster configuration.
 
 ### Properties
 
 | Property | Description | Type |
 |----------|-------------|------|
-| `index` | Derivation path index for this account. | `number` |
-| `path` | Derivation path for this account. | `string` |
-| `keyPair` | Raw Solana Ed25519 key pair bytes. | `KeyPair` |
+| `path` | Derivation path, or `null` for a signer without one. | `string \| null` |
+| `keyPair` | A view of the signer’s keys if it exposes them. Treat the bytes as read-only. | `KeyPair \| null` |
 
 ### Methods
 
 | Method | Description | Returns |
 |--------|-------------|---------|
 | `getAddress()` | Returns the account address. | `Promise<string>` |
-| `sign(message)` | Signs a message with the account private key. | `Promise<string>` |
+| `sign(message)` | Signs a message through the account’s signer. | `Promise<string>` |
 | `verify(message, signature)` | Verifies a message signature against the account address. | `Promise<boolean>` |
 | `getBalance()` | Returns the native SOL balance in lamports. | `Promise<bigint>` |
 | `getTokenBalance(tokenAddress)` | Returns one SPL token balance in base units. | `Promise<bigint>` |
@@ -144,7 +149,7 @@ new WalletAccountSolanaGasless(
 | `getTransaction(hash)` | Returns normalized finality for a Solana signature. | `Promise<TransactionReceipt & SolanaTransactionDetails>` |
 | `waitForTransaction(hash, options?)` | Waits for `confirmed` or `final` finality. | `Promise<TransactionReceipt & SolanaTransactionDetails>` |
 | `toReadOnlyAccount()` | Returns a read-only copy of the account. | `Promise<WalletAccountReadOnlySolanaGasless>` |
-| `dispose()` | Initiates the account cleanup process. | `void` |
+| `dispose()` | Marks the account disposed and disposes its own signer. A supplied signer is disposed only when `shouldWipeSignerOnDisposal` is true. | `void` |
 
 #### getAddress
 
@@ -236,7 +241,7 @@ quoteSendTransaction(
 ): Promise<Omit<TransactionResult, 'hash'>>
 ```
 
-For an unsigned input, requests a paymaster fee quote for `sendTransaction()` or `signTransaction()` inputs. Beta.5 validates the returned SPL payment instruction but converts its `u64` amount through `Number`; values above `Number.MAX_SAFE_INTEGER` can round before being returned as `bigint`. For a `FullySignedTransaction`, it does not call the paymaster or broadcast: it searches for a signed SPL token payment to the configured paymaster token account and decodes a matching `u64` exactly. The effective `paymasterToken`, including a per-call override, selects the payment to decode. If there is no match, the method throws `NoSuchElementError`. Neither form enforces `transactionMaxFee` during the quote.
+For an unsigned input, requests a paymaster fee quote for `sendTransaction()` or `signTransaction()` inputs. The wallet validates the SPL payment instruction and converts the amount, including any buffer, through `Number`. Amounts above `Number.MAX_SAFE_INTEGER` can round before the wallet returns them as `bigint`. For a `FullySignedTransaction`, it does not call the paymaster or broadcast: it searches for a signed SPL token payment to the configured paymaster token account and decodes a matching `u64` exactly. The effective `paymasterToken`, including a per-call override, selects the payment to decode. If there is no match, the method throws `NoSuchElementError`. Neither form enforces `transactionMaxFee` during the quote.
 
 #### quoteTransfer
 
@@ -285,6 +290,10 @@ toReadOnlyAccount(): Promise<WalletAccountReadOnlySolanaGasless>
 ```
 
 Returns a read-only account for the same address.
+
+#### Dispose
+
+Call `account.dispose()` to mark an owned account disposed. The account disposes a signer it created internally. If you supplied the signer, the account disposes it only when `shouldWipeSignerOnDisposal` is true.
 
 ## WalletAccountReadOnlySolanaGasless
 
@@ -362,8 +371,9 @@ Combines the base Solana wallet configuration with the required paymaster config
 | `paymasterUrl` | `string \| KoraClientOptions \| KoraClient \| Array<string \| KoraClientOptions \| KoraClient>` | Yes | Kora-compatible paymaster endpoint, client options, existing client, or mixed ordered failover list. Existing clients are reused as-is. |
 | `paymasterAddress` | `string` | Yes | Solana address used as the transaction fee payer. |
 | `paymasterToken` | `PaymasterTokenConfig` | Yes | Token used by the paymaster to quote and charge fees. |
-| `transferMaxFee` | `number \| bigint` | No | Fee cap for `transfer()` calls, in the paymaster token's base units. |
-| `transactionMaxFee` | `number \| bigint` | No | Fee cap for `sendTransaction()` and `signTransaction()` calls, in the paymaster token's base units. |
+| `paymentBufferBps` | `number \| bigint` | No | Integer basis points from 0 to 10000. Default: `0`. See [payment buffer](/sdk/wallet-modules/wallet-solana-gasless/configuration#paymentbufferbps). |
+| `transferMaxFee` | `number \| bigint` | No | Fee cap for `transfer()` calls. Supply a non-negative safe integer or `bigint` in the paymaster token’s base units. |
+| `transactionMaxFee` | `number \| bigint` | No | Fee cap for `sendTransaction()` and `signTransaction()`. Supply a non-negative safe integer or `bigint` in the paymaster token’s base units. |
 
 ### SolanaGaslessWalletPaymasterConfig
 
@@ -372,6 +382,7 @@ type SolanaGaslessWalletPaymasterConfig = {
   paymasterUrl: string | KoraClientOptions | KoraClient | (string | KoraClientOptions | KoraClient)[]
   paymasterAddress: string
   paymasterToken: PaymasterTokenConfig
+  paymentBufferBps?: number | bigint
 }
 ```
 
@@ -387,7 +398,7 @@ type PaymasterTokenConfig = {
 
 ```typescript
 type SolanaGaslessWalletPaymasterConfigOverrides = Partial<
-  Pick<SolanaGaslessWalletPaymasterConfig, 'paymasterToken'> &
+  Pick<SolanaGaslessWalletPaymasterConfig, 'paymasterToken' | 'paymentBufferBps'> &
   Pick<SolanaWalletConfig, 'transferMaxFee' | 'transactionMaxFee'>
 >
 ```
@@ -397,7 +408,8 @@ Pass overrides as the second argument to quote, sign, send, or transfer methods.
 | Override | Applies to | Description |
 |----------|------------|-------------|
 | `paymasterToken` | Quotes, signing, sends, transfers | Selects the fee token; for signed input it must match the embedded payment. |
-| `transactionMaxFee` | `sendTransaction()`, `signTransaction()` | Cancels the operation when the quoted transaction fee is above the cap. |
+| `paymentBufferBps` | Quotes, signing, unsigned sends, transfers | Pads payments prepared for unsigned transactions. |
+| `transactionMaxFee` | `sendTransaction()`, `signTransaction()` | Cancels the operation when the payment exceeds the cap. |
 | `transferMaxFee` | `transfer()` | Cancels the operation when the quoted transfer fee is above the cap. |
 
 ## Errors
@@ -406,7 +418,8 @@ Import runtime error classes from the package root:
 
 ```javascript
 import {
-  AssertionError,
+  DisposalError,
+  InvalidSignerError,
   MaximumFeeExceededError,
   NoSuchElementError,
   ProviderRequiredError,
@@ -415,12 +428,13 @@ import {
 } from '@tetherto/wdk-wallet-solana-gasless'
 ```
 
-- `ValueError`: missing required paymaster fields, an empty paymaster endpoint list, a mismatched fee payer, or an invalid returned payment instruction. `ConfigurationError` was removed in beta.5.
+- `ValueError`: missing required paymaster fields, an empty paymaster endpoint list, a mismatched fee payer, an invalid returned payment instruction, or a payment buffer outside the accepted integer range.
 - `MaximumFeeExceededError`: a sign, send, or transfer fee exceeds its applicable cap.
 - `NoSuchElementError`: a signed quote/send cannot find a payment for the effective fee token, or transaction status lookup finds no matching transaction.
 - `ProviderRequiredError`: an operation requiring Solana RPC has no configured provider.
 - `TimeoutError`: the requested transaction finality is not reached in time.
-- `AssertionError`: an inherited account precondition fails, such as using a disposed signing account.
+- `DisposalError`: a signing operation targets a disposed account or account retrieval uses a disposed manager or signer.
+- `InvalidSignerError`: a signer does not support the requested derivation.
 
 Provider and Solana libraries may throw other errors; rethrow unfamiliar failures rather than treating every exception as a WDK error.
 

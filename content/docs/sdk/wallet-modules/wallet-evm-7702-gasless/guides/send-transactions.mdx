@@ -99,7 +99,19 @@ const result = await account.sendTransaction(tx)
 console.log('UserOperation hash:', result.hash)
 ```
 
-For paymaster-token mode, the fee is returned in the paymaster token's base units. If the EOA is not delegated to the configured contract, the quote uses an unsigned authorization tuple for estimation without signing it. Signing or sending builds the operation with a signed authorization when needed. Sponsorship quotes return `fee: 0n` without estimating an authorization.
+When a token-paid quote builds an operation with a paymaster approval, `fee` and the approval amount equal the quoted token cost plus 20%, rounded down in the paymaster token's base units. If the final operation’s estimated token cost at the quoted exchange rate exceeds the approval, the build throws `AbstractionKitError`. See [fee configuration](/sdk/wallet-modules/wallet-evm-7702-gasless/configuration#paymaster-token).
+
+## Quote Before Delegation
+
+Quote a token-paid operation from a read-only account, including an EOA that is not delegated to the configured contract. Use the target chain, bundler, delegation address, and [token-paymaster configuration](/sdk/wallet-modules/wallet-evm-7702-gasless/configuration#paymaster-token) that you plan to use for the send.
+
+```javascript title="Quote without signing access"
+const readOnlyAccount = await account.toReadOnlyAccount()
+const { fee } = await readOnlyAccount.quoteSendTransaction(tx)
+console.log('Buffered fee in paymaster token base units:', fee)
+```
+
+If you only have the EOA address, [create the read-only account directly](/sdk/wallet-modules/wallet-evm-7702-gasless/guides/manage-accounts#create-a-read-only-account-from-an-address). The quote uses an unsigned authorization with placeholder signature fields for bundler estimation before delegation. Signing or sending builds a new operation with a signed authorization when needed. Sponsored quotes return `fee: 0n` without estimating an authorization.
 
 ## Quote Reuse
 

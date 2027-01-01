@@ -6,7 +6,7 @@ schemaType: APIReference
 icon: Code
 ---
 
-This reference covers `@tetherto/wdk-wallet-tron-gasfree@1.0.0-beta.14`.
+This reference covers `@tetherto/wdk-wallet-tron-gasfree@1.0.0-beta.16`.
 
 ## Table of Contents
 
@@ -23,11 +23,11 @@ The main class for managing gas-free Tron wallets. One initialized TRON RPC prov
 #### Constructor
 
 ```javascript
-new WalletManagerTronGasfree(seed, config)
+new WalletManagerTronGasfree(seedOrSigner, config)
 ```
 
 **Parameters:**
-- `seed` (string | Uint8Array): BIP-39 mnemonic seed phrase or raw BIP-32 master seed (16–64 bytes)
+- `seedOrSigner`: BIP-39 mnemonic, raw BIP-32 master seed (16–64 bytes), or an `ISignerTron` that supports account derivation.
 - `config` (object): Configuration object
   - `chainId` (number): The blockchain's id
   - `provider` (`string | TronWeb | Array<string | TronWeb>`): TRON RPC URL, TronWeb instance, or ordered failover list on the configured network
@@ -57,13 +57,14 @@ const wallet = new WalletManagerTronGasfree(seedPhrase, {
 
 | Method | Description | Returns |
 |--------|-------------|---------|
-| `getAccount(index)` | Returns a wallet account at the specified index | `Promise\<WalletAccountTronGasfree\>` |
-| `getAccountByPath(path)` | Returns a wallet account at the specified BIP-44 derivation path | `Promise\<WalletAccountTronGasfree\>` |
+| `getAccount(index?, options?)` | Derives an account at the specified index | `Promise\<WalletAccountTronGasfree\>` |
+| `getAccount(signerName)` | Uses the registered signer directly, including a fixed signer | `Promise\<WalletAccountTronGasfree\>` |
+| `getAccountByPath(path, options?)` | Returns a wallet account at the specified BIP-44 derivation path | `Promise\<WalletAccountTronGasfree\>` |
 | `getFeeRates()` | Returns current fee rates for normal and fast transactions | `Promise\<{normal: bigint, fast: bigint}\>` |
 | `dispose()` | Initiates cleanup of wallet accounts | `void` |
 
 ##### `getAccount(index)`
-Returns a gas-free wallet account at the specified index.
+Derives `0'/0/index` from the selected signer. With the seed-based root, the full path is `m/44'/195'/0'/0/index`. Pass `{ signerName }` as the second argument to derive from the root of a signer registered with `addSigner(name, signer)`. Pass `signerName` as the only argument to use the registered signer directly.
 
 **Parameters:**
 - `index` (number, optional): The index of the account to get (default: 0)
@@ -76,7 +77,7 @@ const account = await wallet.getAccount(0)
 ```
 
 ##### `getAccountByPath(path)`
-Returns a gas-free wallet account at the specified BIP-44 derivation path.
+Derives the supplied BIP-44 path relative to the selected signer’s root. To use a registered derivable signer, pass `{ signerName }` as the second argument.
 
 **Parameters:**
 - `path` (string): The derivation path (e.g., "0'/0/0")
@@ -103,7 +104,7 @@ console.log('Fast fee rate:', feeRates.fast, 'sun')
 ```
 
 ##### `dispose()`
-Disposes all wallet accounts, clearing private keys from memory. This method should be called when you're done using the wallet to ensure sensitive data is removed.
+Starts manager cleanup and disposes the default signer the manager created from a seed. Dispose supplied and registered signers separately. Explicitly dispose any retained accounts before disposing their caller-owned signer.
 
 **Example:**
 ```javascript
@@ -118,12 +119,14 @@ Individual gas-free Tron wallet account implementation.
 
 ```javascript
 new WalletAccountTronGasfree(seed, path, config)
+new WalletAccountTronGasfree(signer, config)
 ```
 
 **Parameters:**
 - `seed` (string | Uint8Array): BIP-39 mnemonic seed phrase or raw BIP-32 master seed (16–64 bytes)
 - `path` (string): BIP-44 derivation path (e.g., "0'/0/0")
-- `config` (object): Same configuration object as WalletManagerTronGasfree
+- `signer`: An `ISignerTron` that supports typed-data signing for GasFree permits. Import signer classes and the type from `@tetherto/wdk-wallet-tron-gasfree/signers`.
+- `config` (object): Manager configuration. Set `shouldWipeSignerOnDisposal: true` to transfer cleanup of a supplied signer to the account.
 
 #### Methods
 
@@ -134,7 +137,7 @@ new WalletAccountTronGasfree(seed, path, config)
 | `getTokenBalance(tokenAddress)` | Returns the balance of a specific TRC20 token | `Promise\<bigint\>` |
 | `transfer(options, config?)` | Transfers TRC20 tokens with the configured fee cap or a per-call override | `Promise\<{hash: string, fee: bigint, activationFee: bigint}\>` |
 | `quoteTransfer(options)` | Estimates the fee for a TRC20 transfer | `Promise\<{fee: bigint, activationFee: bigint}\>` |
-| `sign(message)` | Signs a message using the account's private key | `Promise\<string\>` |
+| `sign(message)` | Signs a message through the account’s signer | `Promise\<string\>` |
 | `signTransaction(tx)` | Unsupported on Tron GasFree; always throws | `Promise\<never\>` |
 | `sendTransaction(tx)` | Unsupported on Tron GasFree; always throws | `Promise\<TransactionResult\>` |
 | `quoteSendTransaction(tx)` | Unsupported on Tron GasFree; always throws | `Promise\<Omit\<TransactionResult, 'hash'\>\>` |
@@ -227,7 +230,7 @@ console.log('Activation fee:', quote.activationFee, 'token base units')
 ```
 
 ##### `sign(message)`
-Signs a message using the account's private key.
+Signs a message through the account’s signer.
 
 **Parameters:**
 - `message` (string): The message to sign
@@ -311,7 +314,7 @@ const transaction = await account.waitForTransaction(result.hash, {
 Resolves a GasFree transfer ID and returns its native TRON receipt, or `null` before an on-chain hash or receipt is available. This method is deprecated; use `getTransaction()` and its `receipt` field instead.
 
 ##### `dispose()`
-Disposes the wallet account, clearing private keys from memory.
+Marks the account disposed. The account disposes a signer when it created the signer from a seed or private key, or when `shouldWipeSignerOnDisposal` is true. Otherwise the supplied signer remains the caller’s responsibility.
 
 **Example:**
 ```javascript

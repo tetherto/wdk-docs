@@ -109,11 +109,11 @@ The protocols subpath also exports `AccountRequiredError` and `ReadOnlyAccountRe
 
 ## Memory Management
 
-For security, clear wallet state from memory when a session is complete. The WDK provides [`dispose()`](/sdk/core-module/api-reference) for this purpose.
+Call [`dispose()`](/sdk/core-module/api-reference#disposeblockchains) when a session ends to run each selected wallet manager’s cleanup and unregister it. Your application handles any secret material it owns.
 
 ### Seed Lifecycle
 
-WDK does not own the seed you pass to `new WDK(seed)`. The seed comes from your app, so your app is responsible for storing it, decrypting it, and clearing it when it is no longer needed.
+WDK retains the seed you pass to `new WDK(seed)`, including after `dispose()`. If you pass a `Uint8Array`, WDK holds a reference to that buffer. Your application stores, decrypts, and clears its own seed. Release the WDK instance when you finish using it.
 
 Signer cleanup depends on the concrete wallet release. Distinguish a default signer created from a seed and derived account signers from signers your app supplies. Check the installed wallet's behavior before sharing a signer: the base interfaces do not guarantee that disposal preserves supplied signers. Coordinate application-owned signer cleanup after final use, accounting for any cleanup the wallet already performs; see [disposal and signer ownership](/sdk/core-module/api-reference#disposal-and-signer-ownership).
 
@@ -151,8 +151,11 @@ async function runWalletSession(
     const address = await account.getAddress()
     return address
   } finally {
-    wdk?.dispose()
-    seedBytes?.fill(0)
+    try {
+      wdk?.dispose()
+    } finally {
+      seedBytes?.fill(0)
+    }
   }
 }
 ```
@@ -189,7 +192,7 @@ wdk.dispose(['ethereum'])
 ```
 
 <Callout type="warn">
-**After Disposal:** Once a wallet is disposed, any later call that depends on that wallet registration will fail until you register it again. If you call `wdk.dispose()` without arguments, you must instantiate a new WDK instance or register fresh wallets before resuming operations.
+**After Disposal:** Once a wallet is disposed, any later call that depends on that wallet registration will fail until you register it again. After you clear a seed buffer, registration can still succeed with the zeroed bytes. Start a new instance with freshly loaded seed material instead.
 </Callout>
 
 ## Security Best Practices
